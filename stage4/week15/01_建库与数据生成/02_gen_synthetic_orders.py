@@ -23,7 +23,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import os
-SEED = int(os.environ.get('NL_SEED', '2027'))   # 可用环境变量换种子，默认 2026（文档记录的是默认值）
+SEED = int(os.environ.get('NL_SEED', '2027'))   # 可用环境变量换种子；默认 2027（试过 7/42 有异常低日，2027 无低日）
 START = date(2026, 9, 11)       # 数据集窗口起点（含）
 DAYS = 90                       # 窗口长度：2026-09-11 ~ 2026-12-09
 OUT = Path(__file__).resolve().parent / "02_load_data.sql"
@@ -139,11 +139,12 @@ def main():
     for dd, wd, factor, hn, pn in cal:
         day_key = dd.strftime("%Y%m%d")
         n_orders_today = 0
-        # 当日各商品的购买件数：泊松近似（用整数抽样避免依赖 numpy）
+        # 当日各商品的购买件数：对 lam_eff 做"取整 + 小数部分按概率进位"的抽样。
+        # 注意这不是严格的泊松抽样（方差偏小），日间波动主要来自上面的乘性日噪声；
+        # 这样写是为了不依赖 numpy，且随机数消耗顺序固定、结果可逐字节复现。
         day_items = []          # [(product_id, qty, unit_price)]
         for pid, name, cat, price, unit, lam in PRODUCTS:
             lam_eff = max(0.05, lam * factor)
-            # Poisson(lam) 的二项近似：把 lam 拆成整数部分 + 小数部分
             k = 0
             whole = int(lam_eff)
             for _ in range(whole):
@@ -152,7 +153,7 @@ def main():
             k = int(round(k))
             if k <= 0:
                 continue
-            # 把 k 件拆成若干次购买，每次 1~3 件（水/可乐这类会一次买多件）
+            # 把 k 件拆成若干次购买，每次 1~2 件（水/可乐/牛奶这类会一次买多件，可到 3 件）
             left = k
             while left > 0:
                 take = min(left, rnd.choice([1, 1, 1, 2, 2, 3]) if pid in ("P0004", "P0007", "P0001") else rnd.choice([1, 1, 1, 2]))

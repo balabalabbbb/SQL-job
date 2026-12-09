@@ -15,8 +15,19 @@ GO
 USE retail_ml;
 GO
 
+/* 重建前先按"先子表后父表"的顺序清掉旧表：
+   明细/库存引用商品维表，订单明细引用订单主表，顺序反了会报
+   "Could not drop object ... because it is referenced by a FOREIGN KEY constraint"。
+   这一步让脚本可以反复执行（重跑不报错、不残留半套表）。 */
+IF OBJECT_ID('dbo.feature_dataset', 'U')          IS NOT NULL DROP TABLE dbo.feature_dataset;
+IF OBJECT_ID('dbo.fact_order_item', 'U')          IS NOT NULL DROP TABLE dbo.fact_order_item;
+IF OBJECT_ID('dbo.fact_inventory_snapshot', 'U')  IS NOT NULL DROP TABLE dbo.fact_inventory_snapshot;
+IF OBJECT_ID('dbo.fact_order', 'U')               IS NOT NULL DROP TABLE dbo.fact_order;
+IF OBJECT_ID('dbo.dim_product', 'U')              IS NOT NULL DROP TABLE dbo.dim_product;
+IF OBJECT_ID('dbo.dim_calendar', 'U')             IS NOT NULL DROP TABLE dbo.dim_calendar;
+GO
+
 /* 商品维表：字段与 retail_store.product 对齐（商品编号/名称/类别/售价/单位） */
-IF OBJECT_ID('dbo.dim_product') IS NOT NULL DROP TABLE dbo.dim_product;
 CREATE TABLE dbo.dim_product (
     product_id    varchar(10)   NOT NULL PRIMARY KEY,
     product_name  nvarchar(50)  NOT NULL,
@@ -27,10 +38,9 @@ CREATE TABLE dbo.dim_product (
 );
 
 /* 日历维表：覆盖 2026 全年 + 2027 年 1 月，节假日/周末/促销标记集中在这里维护 */
-IF OBJECT_ID('dbo.dim_calendar') IS NOT NULL DROP TABLE dbo.dim_calendar;
 CREATE TABLE dbo.dim_calendar (
     cal_date     date        NOT NULL PRIMARY KEY,
-    day_of_week  tinyint     NOT NULL,          -- 1=周一 … 7=周日（与 DATEPART(weekday) 对齐）
+    day_of_week  tinyint     NOT NULL,          -- 1=周一 … 7=周日（脚本自行换算，不依赖 DATEFIRST 设置）
     dow_name     nvarchar(6) NOT NULL,
     is_weekend   bit         NOT NULL,
     is_holiday   bit         NOT NULL,
@@ -40,9 +50,6 @@ CREATE TABLE dbo.dim_calendar (
 );
 
 /* 订单主表 / 明细表：结构与 retail_store.orders / order_item 同义，加了 order_date 便于按天聚合 */
-IF OBJECT_ID('dbo.fact_order_item') IS NOT NULL DROP TABLE dbo.fact_order_item;
-IF OBJECT_ID('dbo.fact_order')      IS NOT NULL DROP TABLE dbo.fact_order;
-
 CREATE TABLE dbo.fact_order (
     order_id       varchar(20)   NOT NULL PRIMARY KEY,
     order_date     date          NOT NULL,
@@ -68,7 +75,6 @@ CREATE INDEX IX_fact_item_order ON dbo.fact_order_item(order_id) INCLUDE (produc
 CREATE INDEX IX_fact_item_product ON dbo.fact_order_item(product_id);
 
 /* 每日库存快照：用来和销量对上账（期初 - 当日销量 + 当日补货 = 期末） */
-IF OBJECT_ID('dbo.fact_inventory_snapshot') IS NOT NULL DROP TABLE dbo.fact_inventory_snapshot;
 CREATE TABLE dbo.fact_inventory_snapshot (
     snap_date     date        NOT NULL,
     product_id    varchar(10) NOT NULL REFERENCES dbo.dim_product(product_id),
