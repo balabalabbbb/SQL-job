@@ -1,0 +1,29 @@
+==============================================================
+第 15 周 数据集就绪检查（只看交付的 CSV，不连数据库）
+==============================================================
+[PASS] feature_dataset.csv 列名与顺序 = 约定 22 列
+[PASS] train.csv 列名与顺序 = 约定 22 列
+[PASS] test.csv 列名与顺序 = 约定 22 列
+[PASS] 行数 900 / 760 / 140　实际 900 / 760 / 140
+[PASS] 日期数 90 天　实际 90
+[PASS] 商品数 10 个
+[PASS] 每商品 90 天连续无缺天
+[PASS] 商品×日期唯一（无重复行）　重复 0 行
+[PASS] train 最大日期 < test 最小日期　train 至 2026-11-25，test 自 2026-11-26
+[PASS] train ∪ test = 全量且无交集
+[PASS] split_flag 与文件归属一致
+[PASS] day_of_week / dow_name 与日期一致　异常 0 行
+[PASS] is_weekend 与星期几一致　异常 0 行
+[PASS] is_holiday=1 时 holiday_name 非空　异常 0 行
+[PASS] is_promo=1 时 promo_name 非空　异常 0 行
+[PASS] qty 全是非负整数、无空值　异常 0 行
+[PASS] amount = qty × sale_price　异常 0 行
+[PASS] qty_lag1 可由 qty 复算　异常 0 行
+[PASS] qty_lag7 可由 qty 复算　异常 0 行
+[PASS] qty_ma7 可由 qty 复算（2 位小数）
+[PASS] order_cnt 与 qty 同步　异常 0 行
+[PASS] 总销量 5,005 件　实际 5005
+[PASS] 总金额 18,022.50 元　实际 18022.50
+--------------------------------------------------------------
+共 23 项：PASS 23，FAIL 0
+汇总：900 行 / 5005 件 / 18022.50 元；训练 760 行、测试 140 行

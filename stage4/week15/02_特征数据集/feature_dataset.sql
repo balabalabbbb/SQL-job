@@ -96,8 +96,12 @@ SELECT g.product_id, g.product_name, g.category_name, g.sale_price,
        g.qty, g.amount, g.order_cnt, g.end_qty, g.min_threshold,
        LAG(g.qty, 1) OVER (PARTITION BY g.product_id ORDER BY g.cal_date) AS qty_lag1,
        LAG(g.qty, 7) OVER (PARTITION BY g.product_id ORDER BY g.cal_date) AS qty_lag7,
-       CAST(AVG(g.qty) OVER (PARTITION BY g.product_id ORDER BY g.cal_date
-                             ROWS BETWEEN 7 PRECEDING AND 1 PRECEDING) AS decimal(6,2)) AS qty_ma7,
+       -- g.qty 是 int，AVG(int) 会按整数截断（9.43 → 9），必须先把每行转 decimal 再求平均
+       -- 不足 7 天历史的行一律置 NULL（否则前 6 天得到的是 1~6 天的"部分窗口均值"，与后文不可比）
+       CASE WHEN ROW_NUMBER() OVER (PARTITION BY g.product_id ORDER BY g.cal_date) >= 8
+            THEN CAST(AVG(CAST(g.qty AS decimal(10,2))) OVER (PARTITION BY g.product_id ORDER BY g.cal_date
+                             ROWS BETWEEN 7 PRECEDING AND 1 PRECEDING) AS decimal(6,2))
+       END AS qty_ma7,
        CASE WHEN g.cal_date <= @train_end THEN 'train' ELSE 'test' END AS split_flag
 FROM grid g;
 

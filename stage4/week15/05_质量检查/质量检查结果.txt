@@ -14,6 +14,9 @@ train+test 行数 = 总行数|900|900|PASS
 库存 sold_qty 与数据集 qty 一致|0|0|PASS
 窗口内节假日天数|10|10|PASS
 周末标记与星期几一致|0|0|PASS
+qty_ma7 可复算（严格 7 天窗口）|0|0|PASS
+amount = qty × 售价|0|0|PASS
+order_cnt 与 qty 同步|0|0|PASS
 == 分商品统计（训练期 / 测试期） ==
 product_id|product_name|train_qty|train_avg|test_qty|test_avg|zero_days
 ----------|------------|---------|---------|--------|--------|---------

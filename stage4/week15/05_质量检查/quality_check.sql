@@ -85,6 +85,30 @@ FROM (
     SELECT 13, '周末标记与星期几一致',
            '0', CAST((SELECT COUNT(*) FROM dbo.feature_dataset
                       WHERE (day_of_week >= 6 AND is_weekend = 0) OR (day_of_week <= 5 AND is_weekend = 1)) AS varchar(30))
+    UNION ALL
+    /* 14. 滚动均值可复算：qty_ma7 必须等于前 7 天（不含当天）销量均值，保留 2 位小数，
+           不足 7 天历史的行必须为 NULL（防 AVG(int) 截断，也防前 6 天混进"部分窗口均值"） */
+    SELECT 14, 'qty_ma7 可复算（严格 7 天窗口）',
+           '0', CAST((SELECT COUNT(*) FROM dbo.feature_dataset f
+                      CROSS APPLY (SELECT COUNT(*) AS prior_days,
+                                          AVG(CAST(q2.qty AS decimal(10,2))) AS prior_avg
+                                   FROM dbo.feature_dataset q2
+                                   WHERE q2.product_id = f.product_id
+                                     AND q2.cal_date BETWEEN DATEADD(day, -7, f.cal_date)
+                                                         AND DATEADD(day, -1, f.cal_date)) x
+                      WHERE (x.prior_days = 7 AND (f.qty_ma7 IS NULL
+                             OR ABS(f.qty_ma7 - CAST(x.prior_avg AS decimal(6,2))) > 0.005))
+                         OR (x.prior_days < 7 AND f.qty_ma7 IS NOT NULL)) AS varchar(30))
+    UNION ALL
+    /* 15. 金额与销量×售价一致（价格在窗口内恒定，等价于 amount 由明细单价推出） */
+    SELECT 15, 'amount = qty × 售价',
+           '0', CAST((SELECT COUNT(*) FROM dbo.feature_dataset
+                      WHERE ABS(amount - qty * sale_price) > 0.005) AS varchar(30))
+    UNION ALL
+    /* 16. 订单数与销量同步：有销量必须有订单、无销量不能有订单、订单数不超过件数 */
+    SELECT 16, 'order_cnt 与 qty 同步',
+           '0', CAST((SELECT COUNT(*) FROM dbo.feature_dataset
+                      WHERE (qty > 0 AND order_cnt = 0) OR (qty = 0 AND order_cnt > 0) OR order_cnt > qty) AS varchar(30))
 ) t
 ORDER BY seq;
 
