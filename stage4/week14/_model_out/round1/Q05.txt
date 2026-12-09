@@ -1,0 +1,14 @@
+```sql
+SELECT c.category_name,
+       COUNT(DISTINCT o.order_id) AS order_count,
+       SUM(oi.quantity)           AS total_quantity,
+       SUM(oi.subtotal)           AS total_sales
+FROM orders o
+JOIN order_item oi ON oi.order_id  = o.order_id
+JOIN product    p  ON p.product_id = oi.product_id
+JOIN category   c  ON c.category_id = p.category_id
+GROUP BY c.category_name
+ORDER BY total_sales DESC;
+```
+用到表：orders、order_item、product、category。
+关键条件：订单→明细→商品→类别逐层内连接，按类别分组汇总件数与金额。

@@ -1,0 +1,12 @@
+```sql
+SELECT CAST(order_time AS date) AS sale_date,
+       COUNT(*)                 AS order_count,
+       SUM(total_amount)        AS total_sales
+FROM orders
+WHERE order_time >= '2026-09-10'
+  AND order_time <  '2026-09-16'
+GROUP BY CAST(order_time AS date)
+ORDER BY sale_date;
+```
+用到表：orders。
+关键条件：半开区间过滤 09-10 至 09-15，按日期分组统计单数与金额。

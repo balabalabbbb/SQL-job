@@ -1,0 +1,117 @@
+== q1 库存不足 ==
+product_id|quantity|min_threshold|shortage
+----------|--------|-------------|--------
+P0009|0|5|5
+P0010|0|15|15
+== q2 top3 库存 ==
+product_id|quantity
+----------|--------
+P0003|120
+P0007|72
+P0004|60
+== q3 9-15 订单 ==
+order_id|order_time|total_amount|payment_method|order_status
+--------|----------|------------|--------------|------------
+ORD202609150001|2026-09-15 08:30:15.000|9.00|微信|已支付
+ORD202609150002|2026-09-15 09:15:42.000|12.50|现金|已支付
+ORD202609150003|2026-09-15 10:05:33.000|18.50|支付宝|已退款
+ORD202609150004|2026-09-15 11:20:45.000|6.00|微信|已支付
+ORD202609150005|2026-09-15 13:40:20.000|16.00|现金|已支付
+ORD202609150006|2026-09-15 15:55:10.000|23.00|支付宝|已支付
+== q4 散客数 ==
+null_member_cnt
+---------------
+3
+== q5 类别销售额（已支付） ==
+category_name|ord_cnt|qty|amt
+-------------|-------|---|---
+饮料|9|23|70.00
+食品|5|10|60.00
+文具|2|3|6.00
+日用品|1|1|5.00
+== 总计 已支付 金额/件数 ==
+amt|qty|ord
+---|---|---
+141.00|37|9
+== orders.total_amount 已支付合计 ==
+ 
+-
+151.50
+== q6 商品销售额 >30 ==
+product_name|amt
+------------|---
+伊利纯牛奶250ml|42.00
+== q7 收银员 ==
+employee_name|ord_cnt|amt
+-------------|-------|---
+钱店员|7|83.00
+赵店长|2|68.50
+== q8 买过牛奶的会员 ==
+member_id|member_name
+---------|-----------
+M0001|张三
+M0002|李四
+M0003|王五
+M0004|赵六
+== q9 没买过饮料的会员 ==
+member_id|member_name
+---------|-----------
+== q10 每类第一 ==
+category_name|product_name|amt
+-------------|------------|---
+日用品|心相印抽纸100抽|5.00
+食品|乐事薯片原味70g|26.00
+文具|晨光中性笔0.5mm|6.00
+饮料|伊利纯牛奶250ml|42.00
+== q11 每日 ==
+d|c|amt
+-|-|---
+2026-09-10|2|19.50
+2026-09-12|1|20.00
+2026-09-14|1|45.50
+2026-09-15|5|66.50
+== 最大订单日期 ==
+ 
+-
+2026-09-15
+== q12 毛利 top5 ==
+product_name|profit|amt|rate
+------------|------|---|----
+伊利纯牛奶250ml|15.60|42.00|.3714
+乐事薯片原味70g|12.00|26.00|.4615
+可口可乐330ml|9.00|18.00|.5000
+奥利奥饼干原味116g|7.00|16.00|.4375
+康师傅红烧牛肉面|6.80|18.00|.3778
+== q13 近7天会员 ==
+mem_cnt|amt|ord
+-------|---|---
+4|120.50|6
+== q14 补货清单 ==
+product_id|product_name|quantity|min_threshold|shortage|qty30|suggest
+----------|------------|--------|-------------|--------|-----|-------
+P0009|得力订书机|0|5|5|0|5
+P0010|统一冰红茶500ml|0|15|15|0|15
+== views def ==
+nm|definition
+--|----------
+v_member_sales|CREATE VIEW v_member_sales AS
+SELECT
+    m.member_id             AS member_id,
+    m.member_name           AS member_name,
+    m.phone                 AS phone,
+    m.member_level          AS member_level,
+    m.points_balance        AS points_balanc
+v_daily_sales|CREATE VIEW v_daily_sales AS
+SELECT
+    CAST(order_time AS DATE) AS sale_date,
+    COUNT(*)                AS order_count,
+    SUM(total_amount)       AS total_sales,
+    AVG(total_amount)       AS avg_order_value,
+    MIN(total_amount)       AS min_
+v_category_sales|CREATE VIEW dbo.v_category_sales AS
+SELECT
+    c.category_name              AS category,
+    COUNT(DISTINCT p.product_id) AS product_count,
+    COUNT(DISTINCT oi.order_id) AS order_count,
+    COALESCE(SUM(oi.quantity), 0) AS total_quantity,
+    COALE

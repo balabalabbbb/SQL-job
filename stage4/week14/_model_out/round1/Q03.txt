@@ -1,0 +1,8 @@
+```sql
+SELECT order_id, order_time, total_amount, payment_method, order_status
+FROM orders
+WHERE order_time = '2026-09-15'
+ORDER BY order_time;
+```
+用到表：orders。
+关键条件：下单时间等于 2026-09-15，按 order_time 升序。

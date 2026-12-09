@@ -1,0 +1,16 @@
+口径：否定语义用 NOT EXISTS；把退款单也算作“买过”，避免同一会员因退款被误判为从未购买。
+```sql
+SELECT m.member_id, m.member_name
+FROM member m
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM orders     o
+    JOIN order_item oi ON oi.order_id   = o.order_id
+    JOIN product    p  ON p.product_id  = oi.product_id
+    JOIN category   c  ON c.category_id = p.category_id
+    WHERE o.member_id = m.member_id
+      AND c.category_name = '饮料'
+);
+```
+用到表：member、orders、order_item、product、category。
+关键条件：NOT EXISTS 反连接判断该会员无饮料类购买记录，不过滤订单状态。

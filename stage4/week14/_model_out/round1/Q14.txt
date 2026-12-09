@@ -1,0 +1,18 @@
+```sql
+SELECT i.product_id,
+       p.product_name,
+       i.quantity,
+       i.min_threshold - i.quantity                          AS shortage_qty,
+       SUM(oi.quantity)                                      AS qty_30d,
+       (i.min_threshold - i.quantity) + SUM(oi.quantity)     AS suggest_qty
+FROM inventory    i
+JOIN product      p  ON p.product_id = i.product_id
+JOIN order_item   oi ON oi.product_id = i.product_id
+JOIN orders       o  ON o.order_id = oi.order_id
+WHERE i.quantity <= i.min_threshold
+  AND o.order_time >= DATEADD(day, -30, (SELECT MAX(order_time) FROM orders))
+GROUP BY i.product_id, p.product_name, i.quantity, i.min_threshold
+ORDER BY qty_30d DESC;
+```
+用到表：inventory、product、order_item、orders。
+关键条件：库存不足过滤 + 近 30 天窗口销量汇总，建议补货量 = 缺口 + 近 30 天销量。

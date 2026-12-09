@@ -1,0 +1,12 @@
+口径：以 inventory 为驱动表，库存不足取 quantity <= min_threshold（含等于），缺口 = min_threshold - quantity，不做商品状态过滤。
+```sql
+SELECT i.product_id,
+       i.quantity,
+       i.min_threshold,
+       i.min_threshold - i.quantity AS shortage_qty
+FROM inventory i
+WHERE i.quantity <= i.min_threshold
+ORDER BY shortage_qty DESC, i.product_id;
+```
+用到表：inventory。
+关键条件：quantity <= min_threshold（含等于），差值即缺口。

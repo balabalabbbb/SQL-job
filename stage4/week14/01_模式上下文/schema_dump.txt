@@ -1,0 +1,245 @@
+===VERSION===
+ 
+-
+16.0.1000.6 | Express Edition (64-bit) | RTM
+===TABLES===
+tbl|rows_cnt
+---|--------
+dbo.baseline_inventory|10
+dbo.baseline_order_detail|20
+dbo.baseline_order_summary|1
+dbo.baseline_product_sales|10
+dbo.category|4
+dbo.category_hierarchy|7
+dbo.employee|3
+dbo.inventory|10
+dbo.inventory_adjustment|2
+dbo.inventory_change_log|23
+dbo.member|5
+dbo.migration_baseline|6
+dbo.order_item|20
+dbo.orders|10
+dbo.product|10
+dbo.product_bak_v01|10
+dbo.restock_order|0
+===COLUMNS===
+tbl|column_id|col|datatype|len|nullable|ident|def
+---|---------|---|--------|---|--------|-----|---
+baseline_inventory|1|product_id|varchar|10|NOT NULL||
+baseline_inventory|2|product_name|varchar|100|NOT NULL||
+baseline_inventory|3|category|varchar|20|NOT NULL||
+baseline_inventory|4|quantity|int||NOT NULL||
+baseline_inventory|5|min_threshold|int||NOT NULL||
+baseline_inventory|6|inventory_status|varchar|6|NOT NULL||
+baseline_order_detail|1|order_id|varchar|20|NOT NULL||
+baseline_order_detail|2|order_time|datetime||NOT NULL||
+baseline_order_detail|3|total_amount|decimal|10,2|NOT NULL||
+baseline_order_detail|4|product_id|varchar|10|NOT NULL||
+baseline_order_detail|5|quantity|int||NOT NULL||
+baseline_order_detail|6|unit_price|decimal|8,2|NOT NULL||
+baseline_order_detail|7|subtotal|decimal|10,2|NOT NULL||
+baseline_order_summary|1|order_count|int||NULL||
+baseline_order_summary|2|total_sales|decimal|38,2|NULL||
+baseline_order_summary|3|avg_order_amount|decimal|38,6|NULL||
+baseline_product_sales|1|product_id|varchar|10|NOT NULL||
+baseline_product_sales|2|product_name|varchar|100|NOT NULL||
+baseline_product_sales|3|category|varchar|20|NOT NULL||
+baseline_product_sales|4|order_count|int||NULL||
+baseline_product_sales|5|total_quantity|int||NULL||
+baseline_product_sales|6|total_amount|decimal|38,2|NULL||
+category|1|category_id|int||NOT NULL|IDENTITY|
+category|2|category_name|varchar|20|NOT NULL||
+category|3|description|varchar|100|NULL||
+category|4|sort_order|int||NOT NULL||((0))
+category_hierarchy|1|cat_id|int||NOT NULL||
+category_hierarchy|2|cat_name|varchar|50|NOT NULL||
+category_hierarchy|3|parent_id|int||NULL||
+employee|1|employee_id|int||NOT NULL|IDENTITY|
+employee|2|employee_name|varchar|50|NOT NULL||
+employee|3|position|varchar|10|NOT NULL||
+employee|4|login_account|varchar|20|NOT NULL||
+employee|5|login_password|varchar|64|NOT NULL||
+employee|6|phone|varchar|11|NULL||
+employee|7|hire_date|date||NOT NULL||
+employee|8|employee_status|varchar|10|NOT NULL||('在职')
+employee|9|last_login_time|datetime||NULL||
+inventory|1|inventory_id|int||NOT NULL|IDENTITY|
+inventory|2|product_id|varchar|10|NOT NULL||
+inventory|3|quantity|int||NOT NULL||((0))
+inventory|4|shelf_location|varchar|20|NULL||
+inventory|5|min_threshold|int||NOT NULL||((10))
+inventory|6|last_updated|datetime||NOT NULL||(getdate())
+inventory|7|last_updated_by|int||NOT NULL||
+inventory_adjustment|1|adjustment_id|int||NOT NULL|IDENTITY|
+inventory_adjustment|2|product_id|varchar|10|NOT NULL||
+inventory_adjustment|3|adjust_quantity|int||NOT NULL||
+inventory_adjustment|4|quantity_before|int||NOT NULL||
+inventory_adjustment|5|quantity_after|int||NOT NULL||
+inventory_adjustment|6|reason|varchar|50|NOT NULL||
+inventory_adjustment|7|operator_id|int||NOT NULL||
+inventory_adjustment|8|adjust_time|datetime||NOT NULL||(getdate())
+inventory_change_log|1|log_id|int||NOT NULL|IDENTITY|
+inventory_change_log|2|product_id|varchar|10|NOT NULL||
+inventory_change_log|3|quantity_before|int||NULL||
+inventory_change_log|4|quantity_after|int||NULL||
+inventory_change_log|5|change_quantity|int||NOT NULL||
+inventory_change_log|6|operation_type|varchar|10|NOT NULL||
+inventory_change_log|7|operator|nvarchar|128|NOT NULL||
+inventory_change_log|8|operation_time|datetime2||NOT NULL||(sysdatetime())
+member|1|member_id|varchar|10|NOT NULL||
+member|2|member_name|varchar|50|NOT NULL||
+member|3|phone|varchar|11|NOT NULL||
+member|4|register_time|datetime||NOT NULL||(getdate())
+member|5|points_balance|int||NOT NULL||((0))
+member|6|member_level|varchar|10|NOT NULL||('普通')
+member|7|total_spent|decimal|12,2|NOT NULL||((0.00))
+member|8|last_purchase_time|datetime||NULL||
+member|9|member_status|varchar|10|NOT NULL||('正常')
+migration_baseline|1|table_name|varchar|50|NOT NULL||
+migration_baseline|2|row_count|int||NOT NULL||
+migration_baseline|3|baseline_time|datetime||NOT NULL||(getdate())
+order_item|1|item_id|int||NOT NULL|IDENTITY|
+order_item|2|order_id|varchar|20|NOT NULL||
+order_item|3|product_id|varchar|10|NOT NULL||
+order_item|4|quantity|int||NOT NULL||((1))
+order_item|5|unit_price|decimal|8,2|NOT NULL||
+order_item|6|subtotal|decimal|10,2|NOT NULL||
+orders|1|order_id|varchar|20|NOT NULL||
+orders|2|order_time|datetime||NOT NULL||(getdate())
+orders|3|total_amount|decimal|10,2|NOT NULL||((0.00))
+orders|4|payment_method|varchar|10|NOT NULL||
+orders|5|order_status|varchar|10|NOT NULL||('已支付')
+orders|6|member_id|varchar|10|NULL||
+orders|7|cashier_id|int||NOT NULL||
+orders|8|remark|varchar|200|NULL||
+orders|9|discount_rate|decimal|4,3|NOT NULL||((1.000))
+orders|10|discount_amount|decimal|10,2|NOT NULL||((0.00))
+product|1|product_id|varchar|10|NOT NULL||
+product|2|product_name|varchar|100|NOT NULL||
+product|4|sale_price|decimal|8,2|NOT NULL||
+product|5|purchase_price|decimal|8,2|NOT NULL||
+product|6|unit|varchar|10|NOT NULL||
+product|7|supplier|varchar|50|NULL||
+product|8|production_date|date||NULL||
+product|9|shelf_life_days|int||NULL||
+product|10|status|varchar|10|NOT NULL||('在售')
+product|11|category_id|int||NOT NULL||
+product_bak_v01|1|product_id|varchar|10|NOT NULL||
+product_bak_v01|2|product_name|varchar|100|NOT NULL||
+product_bak_v01|3|category|varchar|20|NOT NULL||
+product_bak_v01|4|sale_price|decimal|8,2|NOT NULL||
+product_bak_v01|5|purchase_price|decimal|8,2|NOT NULL||
+product_bak_v01|6|unit|varchar|10|NOT NULL||
+product_bak_v01|7|supplier|varchar|50|NULL||
+product_bak_v01|8|production_date|date||NULL||
+product_bak_v01|9|shelf_life_days|int||NULL||
+product_bak_v01|10|status|varchar|10|NOT NULL||
+restock_order|1|restock_id|varchar|20|NOT NULL||
+restock_order|2|product_id|varchar|10|NOT NULL||
+restock_order|3|restock_quantity|int||NOT NULL||
+restock_order|4|restock_status|varchar|10|NOT NULL||('待入库')
+restock_order|5|operator_id|int||NULL||
+restock_order|6|create_time|datetime2||NOT NULL||(sysdatetime())
+restock_order|7|inbound_time|datetime2||NULL||
+===PKFK===
+tbl|cons_name|type_desc|cols|ref_tbl|ref_cols|on_delete
+---|---------|---------|----|-------|--------|---------
+category|pk_category|PRIMARY_KEY_CONSTRAINT|category_id|||
+category|uk_category_name|UNIQUE_CONSTRAINT|category_name|||
+category_hierarchy|pk_category_hierarchy|PRIMARY_KEY_CONSTRAINT|cat_id|||
+employee|PK__employee__C52E0BA86CFF9823|PRIMARY_KEY_CONSTRAINT|employee_id|||
+employee|uk_employee_account|UNIQUE_CONSTRAINT|login_account|||
+inventory|PK__inventor__B59ACC49CE7E18A3|PRIMARY_KEY_CONSTRAINT|inventory_id|||
+inventory|uk_inventory_product|UNIQUE_CONSTRAINT|product_id|||
+inventory_adjustment|pk_inventory_adjustment|PRIMARY_KEY_CONSTRAINT|adjustment_id|||
+inventory_change_log|pk_inventory_change_log|PRIMARY_KEY_CONSTRAINT|log_id|||
+member|PK__member__B29B85347A5FF372|PRIMARY_KEY_CONSTRAINT|member_id|||
+member|uk_member_phone|UNIQUE_CONSTRAINT|phone|||
+order_item|PK__order_it__52020FDD75542AE5|PRIMARY_KEY_CONSTRAINT|item_id|||
+order_item|uk_order_item_order_product|UNIQUE_CONSTRAINT|order_id, product_id|||
+orders|PK__orders__465962298C1512D6|PRIMARY_KEY_CONSTRAINT|order_id|||
+product|PK__product__47027DF5BF3E0E2D|PRIMARY_KEY_CONSTRAINT|product_id|||
+restock_order|pk_restock_order|PRIMARY_KEY_CONSTRAINT|restock_id|||
+===FKALL===
+fk_name|child_tbl|child_cols|parent_tbl|parent_cols
+-------|---------|----------|----------|-----------
+fk_cat_parent|category_hierarchy|parent_id|category_hierarchy|cat_id
+fk_inventory_product|inventory|product_id|product|product_id
+fk_inventory_employee|inventory|last_updated_by|employee|employee_id
+fk_adj_product|inventory_adjustment|product_id|product|product_id
+fk_adj_employee|inventory_adjustment|operator_id|employee|employee_id
+fk_order_item_orders|order_item|order_id|orders|order_id
+fk_order_item_product|order_item|product_id|product|product_id
+fk_orders_member|orders|member_id|member|member_id
+fk_orders_employee|orders|cashier_id|employee|employee_id
+fk_product_category|product|category_id|category|category_id
+fk_restock_product|restock_order|product_id|product|product_id
+===CHECK===
+tbl|name|definition
+---|----|----------
+employee|chk_employee_phone|([phone] IS NULL OR len([phone])=(11) AND [phone] like '1%' AND isnumeric([phone])=(1))
+employee|chk_employee_position|([position]='店员' OR [position]='店长')
+employee|chk_employee_status|([employee_status]='休假' OR [employee_status]='离职' OR [employee_status]='在职')
+inventory|chk_inventory_quantity|([quantity]>=(0))
+inventory|chk_inventory_threshold|([min_threshold]>=(0))
+inventory_adjustment|chk_adj_after_nonneg|([quantity_after]>=(0))
+inventory_adjustment|chk_adj_before_nonneg|([quantity_before]>=(0))
+inventory_adjustment|chk_adj_qty_nonzero|([adjust_quantity]<>(0))
+inventory_change_log|chk_log_operation_type|([operation_type]='DELETE' OR [operation_type]='UPDATE' OR [operation_type]='INSERT')
+member|chk_member_level|([member_level]='金卡' OR [member_level]='银卡' OR [member_level]='普通')
+member|chk_member_phone_format|(len([phone])=(11) AND [phone] like '1%' AND isnumeric([phone])=(1))
+member|chk_member_points|([points_balance]>=(0))
+member|chk_member_status|([member_status]='注销' OR [member_status]='冻结' OR [member_status]='正常')
+member|chk_member_total_spent|([total_spent]>=(0))
+order_item|chk_order_item_calc|([subtotal]=[quantity]*[unit_price])
+order_item|chk_order_item_quantity|([quantity]>(0))
+order_item|chk_order_item_subtotal|([subtotal]>(0))
+order_item|chk_order_item_unit_price|([unit_price]>(0))
+orders|chk_orders_discount_rate|([discount_rate]>=(0) AND [discount_rate]<=(1))
+orders|chk_orders_payment_method|([payment_method]='其他' OR [payment_method]='支付宝' OR [payment_method]='微信' OR [payment_method]='现金')
+orders|chk_orders_status|([order_status]='已取消' OR [order_status]='已退款' OR [order_status]='已完成' OR [order_status]='已支付' OR [order_status]='待支付')
+orders|chk_orders_total_amount|([total_amount]>=(0))
+product|chk_product_price_relation|([purchase_price]<=[sale_price])
+product|chk_product_purchase_price|([purchase_price]>(0))
+product|chk_product_sale_price|([sale_price]>(0))
+product|chk_product_shelf_life|([shelf_life_days] IS NULL OR [shelf_life_days]>(0))
+product|chk_product_status|([status]='缺货' OR [status]='下架' OR [status]='在售')
+product|chk_product_unit|([unit]='其他' OR [unit]='斤' OR [unit]='罐' OR [unit]='支' OR [unit]='桶' OR [unit]='盒' OR [unit]='袋' OR [unit]='个' OR [unit]='包' OR [unit]='瓶')
+restock_order|chk_restock_quantity|([restock_quantity]>(0))
+restock_order|chk_restock_status|([restock_status]='已取消' OR [restock_status]='已入库' OR [restock_status]='待入库')
+===INDEXES===
+tbl|name|type_desc|is_unique
+---|----|---------|---------
+employee|idx_employee_position|NONCLUSTERED|0
+employee|idx_employee_status|NONCLUSTERED|0
+inventory|idx_inventory_quantity|NONCLUSTERED|0
+inventory_change_log|ix_log_product|NONCLUSTERED|0
+member|idx_member_level|NONCLUSTERED|0
+member|idx_member_status|NONCLUSTERED|0
+orders|idx_orders_cashier_id|NONCLUSTERED|0
+orders|idx_orders_member_id|NONCLUSTERED|0
+orders|idx_orders_order_time|NONCLUSTERED|0
+orders|idx_orders_status|NONCLUSTERED|0
+product|idx_product_name|NONCLUSTERED|0
+product|idx_product_status|NONCLUSTERED|0
+===PROGRAMMABILITY===
+type_desc|name
+---------|----
+SQL_INLINE_TABLE_VALUED_FUNCTION|fn_sales_summary
+SQL_SCALAR_FUNCTION|fn_category_discount_rate
+SQL_SCALAR_FUNCTION|fn_discount_amount
+SQL_SCALAR_FUNCTION|fn_discount_rate
+SQL_SCALAR_FUNCTION|fn_restock_qty
+SQL_STORED_PROCEDURE|usp_adjust_inventory
+SQL_STORED_PROCEDURE|usp_complete_order_transaction
+SQL_STORED_PROCEDURE|usp_restock_inbound_transaction
+SQL_STORED_PROCEDURE|usp_sales_statistics
+SQL_TRIGGER|trg_inventory_audit
+SQL_TRIGGER|trg_order_complete_check
+VIEW|v_category_sales
+VIEW|v_daily_sales
+VIEW|v_employee_performance
+VIEW|v_inventory_status
+VIEW|v_member_sales
+VIEW|v_order_detail
+VIEW|v_product_sales

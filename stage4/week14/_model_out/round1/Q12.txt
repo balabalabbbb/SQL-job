@@ -1,0 +1,13 @@
+```sql
+SELECT o.order_id,
+       o.total_amount,
+       ISNULL(SUM(oi.subtotal), 0)                        AS item_total,
+       o.total_amount - ISNULL(SUM(oi.subtotal), 0)       AS diff_amount
+FROM orders o
+LEFT JOIN order_item oi ON oi.order_id = o.order_id
+GROUP BY o.order_id, o.total_amount
+HAVING o.total_amount <> ISNULL(SUM(oi.subtotal), 0)
+ORDER BY o.order_id;
+```
+用到表：orders、order_item。
+关键条件：按订单汇总明细小计，HAVING 挑出主表金额与明细合计不相等的订单。
