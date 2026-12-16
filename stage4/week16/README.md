@@ -16,6 +16,7 @@ week16/
 ├─ 02_脚本/
 │  ├─ train_predict.py           主脚本：读库→特征→OLS→评估→预测→补货→写回
 │  ├─ check_prediction.py        20 项库内检查（只读，输出检查结果.txt）
+│  ├─ audit_delivery.py          20 项交付一致性总审（文件×CSV×报告×库交叉核对 + 独立复算）
 │  └─ make_figs.py               生成 3 张图（复用主脚本的读库与建模逻辑）
 ├─ 03_结果/
 │  ├─ 预测结果.csv               10 个商品的预测与补货建议
