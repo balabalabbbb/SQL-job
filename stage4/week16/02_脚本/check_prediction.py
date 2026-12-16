@@ -6,7 +6,8 @@
   A. 表/视图存在，运行记录与结果行能对上（每次成功运行 10 条、每个商品 1 条）；
   B. 数值口径：pred_qty = max(0, raw)、pred_qty_int = 向上取整、建议量公式成立；
   C. 追溯：cur_stock / safety_stock 与 feature_dataset 同一天的值一致，
-     预测日期 = 数据集最后一天 + 1，data_version 与当前数据行数/范围一致；
+     预测日期 = 数据集最后一天 + 1，data_version 与当前数据现场重算的指纹完全一致
+     （行数、区间、哈希三项都比，不只是行数）；
   D. 失败运行确实没有结果行、且有 error_msg；多次运行并存、旧记录没被覆盖；
   E. 视图 vw_latest_prediction 只暴露最近一次成功的 10 条。
 
@@ -107,8 +108,16 @@ def main():
                    "JOIN dbo.prediction_run u ON u.run_id=r.run_id WHERE u.status='成功' AND r.suggest_qty=0"))
     total = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_result r "
                     "JOIN dbo.prediction_run u ON u.run_id=r.run_id WHERE u.status='成功'"))
-    check("B6 建议量为 0 的比例与库存水平一致（库存充足→0）", True,
-          f"{zero}/{total} 条建议量为 0，对应库存 200+ 件、安全库存 10—72 件")
+    # 训练/测试行数必须与数据集的实际切分吻合（每商品行数 × 10 = 数据集行数），
+    # 防止库里记的 train_rows/test_rows 与真实数据脱节（例如数据集重建后旧记录未更新）。
+    tr_data = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.feature_dataset "
+                      "WHERE split_flag='train' AND qty_lag1 IS NOT NULL AND qty_ma7 IS NOT NULL"))
+    te_data = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.feature_dataset "
+                      "WHERE split_flag='test' AND qty_lag1 IS NOT NULL AND qty_ma7 IS NOT NULL"))
+    n_bad = int(one(f"SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_run WHERE status='成功' "
+                    f"AND (train_rows*10 <> {tr_data} OR test_rows*10 <> {te_data})"))
+    check("B6 训练/测试行数与数据集实际切分吻合（每商品行数×10 = 数据集行数）", n_bad == 0,
+          f"数据集 train {tr_data} 行 / test {te_data} 行；库内记 {total} 条结果、其中 {zero} 条建议量为 0")
 
     # ---- C. 追溯 ---------------------------------------------------------
     maxd = one("SET NOCOUNT ON; SELECT CONVERT(varchar(10), MAX(cal_date), 23) FROM dbo.feature_dataset")
@@ -123,9 +132,13 @@ JOIN dbo.feature_dataset f ON f.product_id = p.product_id AND f.cal_date = '{max
 WHERE u.status='成功' AND (p.cur_stock <> f.end_qty OR p.safety_stock <> f.min_threshold)"""))
     check("C2 当前库存/安全库存与数据集最后一天一致", n_bad == 0, f"违规 {n_bad} 行")
 
-    rows = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.feature_dataset"))
-    n_bad = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_run WHERE status='成功' AND data_version NOT LIKE 'feature_dataset rows=" + str(rows) + " %'"))
-    check("C3 data_version 记录的行数与当前数据集一致", n_bad == 0, f"数据集 {rows} 行")
+    # 行数只是前缀，真正要验的是哈希：用与写库时完全相同的算法现场重算一遍指纹
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import train_predict as tp
+    fp_now = tp.data_fingerprint(tp.load_rows())
+    n_bad = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_run WHERE status='成功' "
+                    "AND data_version <> " + tp.sql_str(fp_now)))
+    check("C3 data_version 与当前数据集完全一致（行数+区间+哈希现场重算）", n_bad == 0, fp_now)
 
     n_bad = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_run WHERE status='成功' AND (LEN(script_sha)<>64 OR script_sha LIKE '%[^0-9a-f]%')"))
     check("C4 script_sha 是 64 位小写十六进制（能定位到具体脚本版本）", n_bad == 0, f"违规 {n_bad} 行")

@@ -4,6 +4,19 @@
 
 SET NOCOUNT ON;
 
+PRINT '=== 0. 输入数据概况与抽样（P0001 最后 5 天，用于展示"输入来自数据库"）===';
+SELECT COUNT(*) AS 总行数, COUNT(DISTINCT product_id) AS 商品数,
+       MIN(cal_date) AS 起始日, MAX(cal_date) AS 结束日,
+       SUM(CASE WHEN qty_ma7 IS NULL THEN 1 ELSE 0 END) AS ma7为空行
+FROM dbo.feature_dataset;
+
+SELECT p.cal_date, p.dow_name, p.is_weekend, p.is_holiday, ISNULL(p.holiday_name, '') AS 节假日,
+       p.qty, p.qty_lag1, p.qty_ma7, p.end_qty, p.min_threshold, p.split_flag
+FROM (SELECT TOP 5 * FROM dbo.feature_dataset
+      WHERE product_id = 'P0001' ORDER BY cal_date DESC) p
+ORDER BY p.cal_date;
+
+PRINT '';
 PRINT '=== 1. 每次运行的概况（成功与失败都列出来）===';
 SELECT run_id,
        CONVERT(varchar(19), run_at, 120)      AS 运行时间,

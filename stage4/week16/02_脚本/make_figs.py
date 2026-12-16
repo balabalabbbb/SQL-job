@@ -93,6 +93,8 @@ def main():
         for s in ("top", "right"):
             ax.spines[s].set_visible(False)
     axes[0, 0].legend(fontsize=7, frameon=False, loc="upper left")
+    for ax in axes.ravel():                     # 天数刻度取整，避免出现 2.5 / 7.5 这类小数天
+        ax.set_xticks([1, 4, 7, 10, 14])
     fig.supylabel("销量（件）", fontsize=9)
     fig.supxlabel(f"测试集第 n 天（{info[products[0]]['te_dates'][0]} ~ {info[products[0]]['te_dates'][-1]}）", fontsize=9)
     fig.suptitle("图 1　测试集（最后 14 天）实际销量与模型预测", fontsize=11)
