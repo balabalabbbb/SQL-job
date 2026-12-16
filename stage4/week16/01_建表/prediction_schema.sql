@@ -14,6 +14,10 @@
       这正是失败运行的样子，检查脚本会专门验证这一点。
    4. 建议补货量 = max(0, 向上取整的预测销量 + 安全库存 - 当前库存)，三项都落库，
       便于第 17 周直接拿来生成补货单，也便于事后复算。
+   5. 预测次日用的是"前一日销量 lag1"和"近 7 日均值 ma7"两个输入特征，它们不在
+      feature_dataset 的最后一行里（那一行存的是 12-02~12-08 的 ma7），必须现场另算。
+      为了让"12-10 这个预测到底喂了什么数"可查、可复算，把这两个输入值一并落库为
+      lag1_used / ma7_used —— 事后不用重跑脚本就能核对预测没有偷看未来数据。
    ========================================================================== */
 
 USE retail_ml;
@@ -49,6 +53,8 @@ CREATE TABLE dbo.prediction_result (
     run_id        int           NOT NULL,
     product_id    varchar(10)   NOT NULL,
     predict_date  date          NOT NULL,
+    lag1_used     decimal(8,2)  NOT NULL CHECK (lag1_used >= 0),   -- 预测时喂进去的前一日销量
+    ma7_used      decimal(8,2)  NOT NULL CHECK (ma7_used >= 0),    -- 预测时喂进去的近 7 日均值
     pred_qty_raw  decimal(8,3)  NOT NULL,              -- 模型原始输出（可能为负，仅作记录）
     pred_qty      decimal(8,2)  NOT NULL
         CONSTRAINT CK_pred_nonneg CHECK (pred_qty >= 0),   -- 截断到 0 之后的销量预测
@@ -81,7 +87,7 @@ GO
 /* 给第 17 周用的便捷视图：每个商品最近一次成功运行的预测 */
 CREATE VIEW dbo.vw_latest_prediction AS
 SELECT r.run_id, r.run_at, p.product_id, d.product_name, r.predict_date,
-       p.pred_qty, p.pred_qty_int, p.cur_stock, p.safety_stock, p.suggest_qty,
+       p.lag1_used, p.ma7_used, p.pred_qty, p.pred_qty_int, p.cur_stock, p.safety_stock, p.suggest_qty,
        p.test_mae, r.status
 FROM dbo.prediction_result p
 JOIN dbo.prediction_run r ON r.run_id = p.run_id

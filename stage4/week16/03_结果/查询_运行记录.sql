@@ -37,9 +37,11 @@ GROUP BY r.run_id, r.status
 ORDER BY r.run_id;
 
 PRINT '';
-PRINT '=== 3. 最近一次成功运行的预测与补货建议 ===';
+PRINT '=== 3. 最近一次成功运行的预测与补货建议（含预测时喂入的 lag1 / ma7）===';
 SELECT v.run_id, v.product_id, v.product_name, v.predict_date,
-       v.pred_qty, v.pred_qty_int, v.cur_stock, v.safety_stock, v.suggest_qty
+       FORMAT(v.lag1_used, '0.00') AS lag1_used, FORMAT(v.ma7_used, '0.00') AS ma7_used,
+       FORMAT(v.pred_qty, '0.00') AS pred_qty,
+       v.pred_qty_int, v.cur_stock, v.safety_stock, v.suggest_qty
 FROM dbo.vw_latest_prediction v
 ORDER BY v.product_id;
 

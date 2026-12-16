@@ -357,6 +357,7 @@ def main():
             "pred_raw": v["pred_raw"], "pred_qty": round(v["pred_nonneg"], 2),
             "pred_int": pred_int, "cur_stock": v["cur_stock"], "safety": v["safety"],
             "suggest": suggest, "mae": v["mae"], "rmse": v["rmse"], "r2": v["r2"],
+            "lag1_used": v["lag1_next"], "ma7_used": v["ma7_next"],
             "train_rows": v["train_rows"], "test_rows": v["test_rows"],
         })
         print(f'{pid:<8}{v["lag1_next"]:>6.0f}{v["ma7_next"]:>7.2f}{v["pred_raw"]:>10.2f}'
@@ -370,11 +371,13 @@ def main():
     csv_path = OUT_DIR / "预测结果.csv"
     with open(csv_path, "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.writer(fh)
-        w.writerow(["product_id", "product_name", "predict_date", "pred_qty_raw", "pred_qty",
+        w.writerow(["product_id", "product_name", "predict_date", "lag1_used", "ma7_used",
+                    "pred_qty_raw", "pred_qty",
                     "pred_qty_int", "cur_stock", "safety_stock", "suggest_qty",
                     "test_mae", "test_rmse", "test_r2", "train_rows", "test_rows"])
         for r in results:
             w.writerow([r["product_id"], r["product_name"], predict_date.isoformat(),
+                        f'{r["lag1_used"]:.0f}', f'{r["ma7_used"]:.2f}',
                         f'{r["pred_raw"]:.3f}', f'{r["pred_qty"]:.2f}', r["pred_int"],
                         r["cur_stock"], r["safety"], r["suggest"],
                         f'{r["mae"]:.3f}', f'{r["rmse"]:.3f}', f'{r["r2"]:.4f}',
@@ -425,7 +428,8 @@ def main():
         if args.simulate_failure and i == 3:
             pid = "P9999"     # 不存在的商品：触发外键错误，验证回滚与失败留痕
         values_final.append(
-            f"(@rid, {sql_str(pid)}, '{predict_date.isoformat()}', {r['pred_raw']:.3f}, {r['pred_qty']:.2f}, "
+            f"(@rid, {sql_str(pid)}, '{predict_date.isoformat()}', {r['lag1_used']:.2f}, {r['ma7_used']:.2f}, "
+            f"{r['pred_raw']:.3f}, {r['pred_qty']:.2f}, "
             f"{r['pred_int']}, {r['cur_stock']}, {r['safety']}, {r['suggest']}, "
             f"{r['mae']:.3f}, {r['rmse']:.3f}, {r['r2']:.4f})")
 
@@ -443,7 +447,7 @@ BEGIN TRY
             {sql_str(fp)}, '{sha}', '成功');
     DECLARE @rid int = CAST(SCOPE_IDENTITY() AS int);
     INSERT INTO dbo.prediction_result
-        (run_id, product_id, predict_date, pred_qty_raw, pred_qty, pred_qty_int,
+        (run_id, product_id, predict_date, lag1_used, ma7_used, pred_qty_raw, pred_qty, pred_qty_int,
          cur_stock, safety_stock, suggest_qty, test_mae, test_rmse, test_r2)
     VALUES
     {",\n    ".join(values_final)};
@@ -461,7 +465,6 @@ END CATCH
 
     print(f"[6] 写回数据库（事务）：{sql_file.name}")
     code, out, err = run_sql_script(run_sql)
-    ok_line = "".join(out.splitlines()[:1])
     if code == 0:
         run_id = None
         for line in out.splitlines():

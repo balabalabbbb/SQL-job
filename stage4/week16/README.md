@@ -15,16 +15,16 @@ week16/
 │  └─ prediction_schema.sql      建表 + CHECK 约束 + 索引 + 视图（可重复执行）
 ├─ 02_脚本/
 │  ├─ train_predict.py           主脚本：读库→特征→OLS→评估→预测→补货→写回
-│  ├─ check_prediction.py        20 项库内检查（只读，输出检查结果.txt）
-│  ├─ audit_delivery.py          20 项交付一致性总审（文件×CSV×报告×库交叉核对 + 独立复算）
+│  ├─ check_prediction.py        21 项库内检查（只读，输出检查结果.txt）
+│  ├─ audit_delivery.py          21 项交付一致性总审（文件×CSV×报告×库交叉核对 + 独立复算）
 │  └─ make_figs.py               生成 3 张图（复用主脚本的读库与建模逻辑）
 ├─ 03_结果/
-│  ├─ 预测结果.csv               10 个商品的预测与补货建议
+│  ├─ 预测结果.csv               10 个商品的预测与补货建议（含预测所用的 lag1/ma7）
 │  ├─ 测试集评估.txt             分商品 MAE / RMSE / R² 与两个基线
 │  ├─ 补货建议_情景演练.csv       三种假设库存下的建议量（不写库）
 │  ├─ 写回脚本.sql               实际执行的 INSERT 语句（可复算写回内容）
 │  ├─ 写回脚本_失败演示.sql       失败路径的写回语句
-│  ├─ 检查结果.txt               20 项 PASS / 0 FAIL
+│  ├─ 检查结果.txt               21 项 PASS / 0 FAIL
 │  ├─ 运行记录.txt               从库里查出的运行谱系、预测明细、追溯链
 │  └─ 查询_运行记录.sql          生成下表的查询（含输入数据抽样）
 ├─ 04_文档/
@@ -64,13 +64,16 @@ sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -i "01_建表\prediction_schema.s
 # 2. 训练 + 预测 + 补货 + 写回（成功返回 0）
 python "02_脚本\train_predict.py"
 
-# 3. 库内 20 项检查（只读）
+# 3. 库内 21 项检查（只读）
 python "02_脚本\check_prediction.py"
 
 # 4. 重新出图
 python "02_脚本\make_figs.py"
 
-# 5. 查看运行记录与预测结果
+# 5. 交付一致性总审（21 项）
+python "02_脚本\audit_delivery.py"
+
+# 6. 查看运行记录与预测结果
 sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -i "03_结果\查询_运行记录.sql" -W -s "|" -f 65001
 ```
 
@@ -86,7 +89,7 @@ sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -i "03_结果\查询_运行记录
 | — | 不存在 | — | run 3 故意触发外键冲突被回滚，identity 已消耗故跳号 |
 | 4 | 失败 | 0 | 失败留痕：`error_msg` 为"消息 547 … FK_pred_product 冲突" |
 
-追溯字段：`data_version = feature_dataset rows=900 2026-09-11~2026-12-09 sha256=1b3b2f972fc24a0a`，`script_sha = 615fc18b817272b8e66de454c513d12a01e6f98c46dcc945beef2df0367aef2d`（与当前仓库中的 `train_predict.py` 用 `Get-FileHash` 核验一致）。
+追溯字段：`data_version = feature_dataset rows=900 2026-09-11~2026-12-09 sha256=1b3b2f972fc24a0a`，`script_sha = e1ef04a340325d997ef715238fa92efdce7cbfd041e1121852129debb9b40625`（与当前仓库中的 `train_predict.py` 用 `Get-FileHash` 核验一致）。
 
 ## 注意
 

@@ -12,7 +12,7 @@
   C  CSV / 评估文件 与 数据库 逐值一致
   D  报告里的关键数字与源文件一致，且没有残留的旧错误表述
   E  报告中的图片链接真实存在
-  F  独立复算：正规方程残差、全段模型对 12-10 的预测与 CSV 一致
+  F  独立复算：正规方程残差、全段模型对 12-10 的预测与 CSV 一致、次日特征列与实算值一致
   G  数据库结构：约束、外键、索引、视图、必填字段
 
 用法：python 02_脚本\\audit_delivery.py      退出码 0=全通过
@@ -140,7 +140,7 @@ def group_b(pred_rows, eval_rows):
 def group_c(pred_rows):
     db = {r.split("|")[0].strip(): r.split("|") for r in tp.query(
         "SET NOCOUNT ON; SELECT p.product_id, p.pred_qty_raw, p.pred_qty, p.pred_qty_int,"
-        " p.cur_stock, p.safety_stock, p.suggest_qty, p.test_mae"
+        " p.cur_stock, p.safety_stock, p.suggest_qty, p.test_mae, p.lag1_used, p.ma7_used"
         " FROM dbo.prediction_result p"
         " WHERE p.run_id = (SELECT MAX(run_id) FROM dbo.prediction_run WHERE status='成功')")}
     bad = []
@@ -152,9 +152,12 @@ def group_c(pred_rows):
         if (abs(float(d[1]) - float(r["pred_qty_raw"])) > 0.001 or abs(float(d[2]) - float(r["pred_qty"])) > 0.005
                 or int(d[3]) != int(r["pred_qty_int"]) or int(d[4]) != int(r["cur_stock"])
                 or int(d[5]) != int(r["safety_stock"]) or int(d[6]) != int(r["suggest_qty"])
-                or abs(float(d[7]) - float(r["test_mae"])) > 0.006):
+                or abs(float(d[7]) - float(r["test_mae"])) > 0.006
+                or abs(float(d[8]) - float(r["lag1_used"])) > 0.005
+                or abs(float(d[9]) - float(r["ma7_used"])) > 0.005):
             bad.append(f'{r["product_id"]} 列值不一致')
-    check("C1 预测结果.csv 与库内最新成功运行的 10 条逐列一致", not bad, "" if not bad else str(bad))
+    check("C1 预测结果.csv 与库内最新成功运行的 10 条逐列一致（含次日特征 lag1/ma7）",
+          not bad, "" if not bad else str(bad))
 
     dv = one("SET NOCOUNT ON; SELECT TOP 1 data_version FROM dbo.prediction_run WHERE status='成功' ORDER BY run_id DESC")
     check("C2 库内 data_version 与现场重算的指纹一致",
@@ -165,7 +168,7 @@ def group_c(pred_rows):
 def group_d():
     rep = REPORT.read_text(encoding="utf-8")
     must = ["1.05", "1.77", "1.30", "8/10", "5,005", "900", "69", "14 行", "36 件",
-            "1b3b2f972fc24a0a", "615fc18b817272b8", "2026-12-10", "2026-11-25"]
+            "1b3b2f972fc24a0a", "e1ef04a340325d99", "2026-12-10", "2026-11-25"]
     lack = [s for s in must if s not in rep]
     check("D1 报告含全部关键数字与标识（MAE/基线/口径件数/版本/指纹/日期）", not lack,
           "" if not lack else f"缺：{lack}")
@@ -220,7 +223,9 @@ def group_f(pred_rows):
     cal = tp.query(tp.CAL_SQL.format(d=target))[0].split("|")
     ndow, nwe, nhol, npromo = int(cal[1]), int(cal[2]), int(cal[3]), int(cal[4])
     csv_pred = {r["product_id"]: float(r["pred_qty_raw"]) for r in pred_rows}
+    csv_feat = {r["product_id"]: (float(r["lag1_used"]), float(r["ma7_used"])) for r in pred_rows}
     diffs = []
+    feat_diffs = []
     for pid in products:
         pr = sorted([r for r in usable if r["product_id"] == pid], key=lambda x: x["cal_date"])
         X = [tp.feature_vector(r["dow"], r["is_weekend"], r["is_holiday"], r["is_promo"], r["lag1"], r["ma7"]) for r in pr]
@@ -228,9 +233,14 @@ def group_f(pred_rows):
         ma7 = sum(r["qty"] for r in pr[-7:]) / 7.0
         raw = tp.dot(beta, tp.feature_vector(ndow, nwe, nhol, npromo, float(pr[-1]["qty"]), ma7))
         diffs.append(abs(raw - csv_pred[pid]))
+        li, mi = csv_feat[pid]
+        if abs(li - float(pr[-1]["qty"])) > 0.005 or abs(mi - round(ma7, 2)) > 0.005:
+            feat_diffs.append(pid)
     worst_pred = max(diffs)
     check("F2 全段重拟合对 2026-12-10 的预测与 CSV 的 pred_qty_raw 一致（差 < 0.002）",
           worst_pred < 0.002, f"最大偏差 {worst_pred:.4f}")
+    check("F3 CSV 里的 lag1_used/ma7_used 等于数据集最后 1 天/最后 7 天的实算值",
+          not feat_diffs, "" if not feat_diffs else f"不符：{feat_diffs}")
 
 
 # ---------------------------------------------------------------- G 库结构

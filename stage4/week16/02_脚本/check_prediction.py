@@ -4,7 +4,8 @@
 
 检查什么：
   A. 表/视图存在，运行记录与结果行能对上（每次成功运行 10 条、每个商品 1 条）；
-  B. 数值口径：pred_qty = max(0, raw)、pred_qty_int = 向上取整、建议量公式成立；
+  B. 数值口径：pred_qty = max(0, raw)、pred_qty_int = 向上取整、建议量公式成立、
+     落库的次日特征 lag1_used/ma7_used 能在数据集里找回原值（没读入次日销量）；
   C. 追溯：cur_stock / safety_stock 与 feature_dataset 同一天的值一致，
      预测日期 = 数据集最后一天 + 1，data_version 与当前数据现场重算的指纹完全一致
      （行数、区间、哈希三项都比，不只是行数）；
@@ -119,8 +120,23 @@ def main():
     check("B6 训练/测试行数与数据集实际切分吻合（每商品行数×10 = 数据集行数）", n_bad == 0,
           f"数据集 train {tr_data} 行 / test {te_data} 行；库内记 {total} 条结果、其中 {zero} 条建议量为 0")
 
-    # ---- C. 追溯 ---------------------------------------------------------
+    # 预测次日喂进去的两个特征必须能在数据集里找回原值：lag1 = 最后一天的销量，
+    # ma7 = 最后 7 天销量均值。这同时证明预测没读入次日及以后的数据（防"偷看未来"）。
     maxd = one("SET NOCOUNT ON; SELECT CONVERT(varchar(10), MAX(cal_date), 23) FROM dbo.feature_dataset")
+    n_bad = int(one(f"""
+SET NOCOUNT ON;
+SELECT COUNT(*) FROM dbo.prediction_result p
+JOIN dbo.prediction_run u ON u.run_id = p.run_id
+WHERE u.status='成功' AND (
+    p.lag1_used <> (SELECT f.qty FROM dbo.feature_dataset f
+                    WHERE f.product_id = p.product_id AND f.cal_date = '{maxd}')
+ OR ABS(p.ma7_used - (SELECT ROUND(AVG(CAST(f.qty AS decimal(8,2))),2) FROM dbo.feature_dataset f
+                      WHERE f.product_id = p.product_id
+                        AND f.cal_date BETWEEN DATEADD(day,-6,'{maxd}') AND '{maxd}')) > 0.005)"""))
+    check("B7 落库的 lag1_used/ma7_used 等于数据集最后 7 天的实算值（证明未读入次日销量）",
+          n_bad == 0, f"违规 {n_bad} 行；lag1 取 {maxd} 当日销量，ma7 取 {maxd} 前 7 日均值")
+
+    # ---- C. 追溯 ---------------------------------------------------------
     n_bad = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_result WHERE predict_date <> DATEADD(day,1,'" + maxd + "')"))
     check("C1 预测日期 = 数据集最后一天 + 1", n_bad == 0, f"数据集止于 {maxd}，预测 {one('SET NOCOUNT ON; SELECT CONVERT(varchar(10),MIN(predict_date),23) FROM dbo.prediction_result')}")
 
