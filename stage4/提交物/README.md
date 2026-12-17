@@ -58,7 +58,7 @@ SQL-job/
     └── 提交物/  ★ 本文件所在目录：阶段作业 v3.0（README + 代码汇总 + 两条流程 + 报告 + 分工 + ai_log）
 ```
 
-`提交物/` 内部（只放课程要求的那几项，其他都在 `stage4/week14`—`week17` 里）：
+`提交物/` 内部（只放课程要求的那几项，其他都在 `stage4/week14`—`week17` 里）。**压缩包 `数据库数据调用与分析_第四阶段.zip` 解开后的顶层就是下面这 8 个条目，没有按周拆的 `week14/`—`week17/` 目录**——第四阶段是一个整体，周只是写作与执行顺序：
 
 ```
 提交物/
@@ -67,10 +67,10 @@ SQL-job/
 ├── 阶段报告_图/                正文引用的 33 张图，文件名与图号一一对应（图3-1.png … 图8-3.png）
 ├── 组内分工.md
 ├── ai_log.md                  AI 使用记录（按诉求逐条，含人工修正）
-├── 代码/                      第 10—13 周数据库对象脚本（汇总版）+ 5 个并发实验脚本 + 10 个并发 SQL
-│   ├── 并发实验SQL/
+├── 代码/                      第 10—13 周数据库对象脚本（汇总版）+ 并发实验 + 前置测试 + 第 17 周补货事务
+│   ├── 并发实验SQL/            exp1–exp5 对应的 SQL 原句（锁等待 / 脏读与已提交读 / 不可重复读与可重复读 / 死锁 / 双会话购买）
+│   ├── 补货事务_预测驱动/       第 17 周：01_建表（01_loop_schema）/ 02_脚本（02_restock_from_prediction、check_restock_loop、daily_job）/ 03_执行（重置、test_loop、并发压测、注册计划任务）/ 03_结果（查询_闭环.sql）
 │   └── 前置与测试脚本/        00_schema_change / reset_demo / 00_setup（层级表与补货单）/ test_trigger_window / test_week12
-├── 自然语言查询结果/            第 14 周：01_模式上下文 / 02_问题与提示模板 / 03_调用脚本 / 04_首轮SQL / 05_第二轮SQL / 06_结果与分析 / 截图 / _model_out
 └── 预测销量代码/                第 15—16 周：01_建表 / 02_脚本 / 03_结果（当前 v2 + 快照_v1）/ 04_说明 / 数据集 / 图
 ```
 
@@ -86,7 +86,7 @@ SQL-job/
 | `stage4/week14/_model_out/` | `自然语言查询结果/_model_out/`（28 份模型原始回答） |
 | `stage4/week15/*` | `预测销量代码/数据集/` |
 | `stage4/week16/01_建表/`、`02_脚本/`、`03_结果/` | `预测销量代码/01_建表/`、`02_脚本/`、`03_结果/` |
-| `stage4/week17/*` | 不在本包内（提交物只收课程要求项），直接看 `stage4/week17/` |
+| `stage4/week17/01_建表`、`02_脚本`、`03_执行`、`03_结果/查询_闭环.sql` | `代码/补货事务_预测驱动/`（同名子目录） |
 
 编号前缀不是摆设：`nl2sql.py` 与 `run_sql_round.py` 都按"上一级目录下的 `04_首轮SQL`"定位文件，所以在包内也能直接跑，不必改路径。
 
@@ -153,15 +153,15 @@ python "stage4\week15\02_特征数据集\export_dataset.py"
 python "stage4\week16\02_脚本\train_predict.py"
 python "stage4\week16\02_脚本\check_prediction.py"
 
-# B4 第 17 周：补货闭环（详见 stage4\week17\04_文档\README.md）
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\week17\01_建表\01_loop_schema.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\week17\02_脚本\02_restock_from_prediction.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\week17\03_执行\00_重置演示环境.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\week17\03_执行\test_loop.sql"
-python "stage4\week17\02_脚本\check_restock_loop.py"
+# B4 第 17 周：补货闭环（脚本在 代码\补货事务_预测驱动\，仓库原文在 stage4\week17\）
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\提交物\代码\补货事务_预测驱动\01_建表\01_loop_schema.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\提交物\代码\补货事务_预测驱动\02_脚本\02_restock_from_prediction.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\提交物\代码\补货事务_预测驱动\03_执行\00_重置演示环境.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\提交物\代码\补货事务_预测驱动\03_执行\test_loop.sql"
+python "stage4\提交物\代码\补货事务_预测驱动\02_脚本\check_restock_loop.py"
 ```
 
-> **第 17 周（补货）的脚本与证据不在提交物内，这一点复现时必须知道。** 提交物按课程清单只收 7 项，第 15—16 周的生成器、特征集与 `train_predict.py` 已收在 `预测销量代码/`，但**第 17 周的补货建表、存储过程、四场景/压测/调度脚本与全部取证只留在仓库周目录**：脚本在 `stage4/week17/01_建表`、`02_脚本`、`03_执行`，取证在 `stage4/week17/03_结果`（`检查结果.txt` 20 项、`并发压测记录.txt` 8 项、`每日调度验证.txt` V0—V5、`回放_三条流程.txt`）。报告里对应的图（图 6-6 ~ 图 6-10、图 6-14、图 8-1 ~ 图 8-3）已收进 `阶段报告_图/`，可脱离仓库直接看；只拿到提交物压缩包时，按上面 B2—B4 的命令回跑即可重现同样的 `03_结果` 文件——第 15 周的数据生成器与第 16 周的 `train_predict.py` 在包内，第 17 周只需从周目录取 5 个脚本。
+> **第 17 周的补货脚本已收进本包 `代码/补货事务_预测驱动/`**（建表、存储过程、重置、四场景、20 项检查、并发压测、计划任务注册），所以 B4 与 6.2 第 6 步在包里可以直接跑。跑出来的对照文件不打包，仓库里对应的存档在 `stage4/week17/03_结果/`（`检查结果.txt` 20 项、`并发压测记录.txt` 8 项、`每日调度验证.txt` V0—V5、`回放_三条流程.txt`）；报告图 6-6 ~ 6-10、6-14、8-1 ~ 8-3 已收进 `阶段报告_图/`，不开库也能看。
 
 ## 六、两类流程的完整复现
 
@@ -246,9 +246,9 @@ $sqlcmd = "C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\
    **预期：14/14 正确，且首轮已对的 6 题没有回归**。两轮对比与 8 条修正前后的 SQL 见 `06_结果与分析/分析报告.md`。
 8. **只读复现校验**（不改动任何证据文件）
    ```powershell
-   python "stage4\week17\02_脚本\replay_week14.py"
+   # 该脚本要读仓库的周目录，包里未收；只拿到包时跳过这一步，不影响两条主流程
    ```
-   **预期：28 条 SQL 全部可执行，23 条结果与留存证据逐字节一致**；不一致的 5 条全在库存/补货类，原因是第 17 周补货改变了实时库存（P0009 已从 0 补到 11 件），属预期变化，报告里已列明。该脚本只读，输出写 `week17/03_结果/回放_第14周.txt`，不动第 14 周任何文件。
+   **预期：28 条 SQL 全部可执行，23 条结果与留存证据逐字节一致**；不一致的 5 条全在库存/补货类，原因是第 17 周补货改变了实时库存（P0009 已从 0 补到 11 件），属预期变化，报告里已列明。脚本在仓库 `stage4/week17/02_脚本/replay_week14.py`，只读，输出写 `week17/03_结果/回放_第14周.txt`，不动第 14 周任何文件。
 
 ### 6.2 流程二：数据集 → 训练预测 → 补货（第 15—17 周）
 
@@ -281,15 +281,15 @@ $sqlcmd = "C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\
    python "stage4\week16\02_脚本\check_prediction.py"
    ```
    **预期：21 项 PASS**（含"预测值非负""pred_qty_int 与 pred_qty 的取整关系一致""训练截止日早于预测日"）。
-6. **补货闭环**（详见 `stage4\week17\04_文档\README.md`）
+6. **补货闭环**（脚本在 `代码/补货事务_预测驱动/`，逐条说明见仓库 `stage4/week17/04_文档/README.md`）
    ```powershell
-   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\week17\01_建表\01_loop_schema.sql"
-   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\week17\02_脚本\02_restock_from_prediction.sql"
-   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\week17\03_执行\00_重置演示环境.sql"
-   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\week17\03_执行\test_loop.sql"
-   python "stage4\week17\02_脚本\check_restock_loop.py"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\提交物\代码\补货事务_预测驱动\01_建表\01_loop_schema.sql"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\提交物\代码\补货事务_预测驱动\02_脚本\02_restock_from_prediction.sql"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\提交物\代码\补货事务_预测驱动\03_执行\00_重置演示环境.sql"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\提交物\代码\补货事务_预测驱动\03_执行\test_loop.sql"
+   python "stage4\提交物\代码\补货事务_预测驱动\02_脚本\check_restock_loop.py"
    ```
-   **预期：场景 0 被拒（53102，零写入）、场景 1 失败（53199，补货单 0/流水 0/失败反馈 10）、场景 2 成功（4 商品 55 件）、场景 3 成功但实入 0（命中幂等）；20 项 PASS；对账 55 = 55 = 55，库存 385 + 55 = 440**。这 5 个脚本连同 `03_执行\并发压测.ps1`、`register_daily_job.ps1` 都在仓库 `stage4/week17/`，跑完的对照文件在 `stage4/week17/03_结果/`；报告图 6-9、6-10、8-1 ~ 8-3 就是这些输出的截屏。
+   **预期：场景 0 被拒（53102，零写入）、场景 1 失败（53199，补货单 0/流水 0/失败反馈 10）、场景 2 成功（4 商品 55 件）、场景 3 成功但实入 0（命中幂等）；20 项 PASS；对账 55 = 55 = 55，库存 385 + 55 = 440**。另外两件可单独跑：`03_执行\并发压测.ps1`（双会话，X 持锁 8 秒、Y 等待 5.16 秒、双跑新增 0 张，8 项 PASS）与 `03_执行\register_daily_job.ps1`（注册计划任务→触发→三处落库→删任务，V0—V5 全 PASS）；报告图 6-14、8-1 ~ 8-3 就是这两件的截屏。
 7. **口径与取整的约定**（复现时最容易被忽略、也最容易算错的地方）：预测值是小数，补货用 `CEIL` 向上取整后与安全库存相加，再减实时库存、取非负；分析库自带的 `suggest_qty` 只作参考列 `suggest_qty_pred` 落库，不参与计算，差异写进 `reason`。
 
 ## 七、各周文档索引
