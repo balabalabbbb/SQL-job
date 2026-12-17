@@ -62,27 +62,20 @@ def short(name):
 
 
 def main():
-    # ---------- 取数：成功批次里每个商品的行 ----------
-    rows = query("""
+    # ---------- 取数：演示场景（最早产生补货单的那次预测运行）的成功批次 ----------
+    # 为什么固定到这次运行：之后再跑并发压测/每日调度会不断产生新批次，若取“最后一批”
+    # 图会跟着漂移，甚至取到压测还原后的数字。这里锁定“三场景演示”那一次运行，图才稳定可复现。
+    demo_run = query("SET NOCOUNT ON; SELECT MIN(prediction_run_id) FROM dbo.restock_order WHERE prediction_run_id IS NOT NULL")[0][0]
+    rows = query(f"""
 SET NOCOUNT ON;
 SELECT f.product_id, p.product_name, f.live_stock_before, f.actual_qty, f.stock_after,
        f.pred_qty_int, f.safety_stock, f.line_status
 FROM dbo.restock_feedback f
 JOIN dbo.product p ON p.product_id = f.product_id
-WHERE f.batch_id = (SELECT MAX(batch_id) FROM dbo.restock_batch WHERE batch_status='成功'
-                    AND EXISTS (SELECT 1 FROM dbo.restock_feedback x WHERE x.batch_id=restock_batch.batch_id AND x.actual_qty>0))
-ORDER BY f.product_id;
-""")
-    if not rows:
-        # 若最后一批是重复执行（实入 0），退回到"实际入库>0"的那一批
-        rows = query("""
-SET NOCOUNT ON;
-SELECT f.product_id, p.product_name, f.live_stock_before, f.actual_qty, f.stock_after,
-       f.pred_qty_int, f.safety_stock, f.line_status
-FROM dbo.restock_feedback f
-JOIN dbo.product p ON p.product_id = f.product_id
-WHERE f.batch_id = (SELECT MIN(batch_id) FROM dbo.restock_batch WHERE batch_status='成功'
-                    AND EXISTS (SELECT 1 FROM dbo.restock_feedback x WHERE x.batch_id=restock_batch.batch_id AND x.actual_qty>0))
+WHERE f.batch_id = (SELECT MIN(b.batch_id) FROM dbo.restock_batch b
+                    WHERE b.batch_status='成功' AND b.prediction_run_id = {demo_run}
+                      AND EXISTS (SELECT 1 FROM dbo.restock_feedback x
+                                  WHERE x.batch_id=b.batch_id AND x.actual_qty>0))
 ORDER BY f.product_id;
 """)
     pids = [r[0] for r in rows]
@@ -120,16 +113,17 @@ ORDER BY f.product_id;
     plt.close(fig)
 
     # ---------- 图 2 追溯链 ----------
-    b = query("""SET NOCOUNT ON;
-SELECT COUNT(*), SUM(actual_qty), MIN(prediction_run_id) FROM dbo.restock_feedback WHERE line_status='成功'""")[0]
+    b = query(f"""SET NOCOUNT ON;
+SELECT COUNT(*), SUM(actual_qty), MIN(prediction_run_id) FROM dbo.restock_feedback
+WHERE line_status='成功' AND prediction_run_id={demo_run}""")[0]
     n_ok, sum_qty, run_id = b[0], b[1], b[2]
-    nb = query("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.restock_batch")[0][0]
-    no = query("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.restock_order WHERE prediction_run_id IS NOT NULL")[0][0]
+    nb = query(f"SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.restock_batch WHERE prediction_run_id={demo_run}")[0][0]
+    no = query(f"SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.restock_order WHERE prediction_run_id={demo_run}")[0][0]
     na = query("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.inventory_adjustment WHERE reason='补货入库(预测驱动)'")[0][0]
 
-    nfb = query("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.restock_feedback")[0][0]
-    nskip = query("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.restock_feedback WHERE line_status='跳过'")[0][0]
-    nfail = query("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.restock_feedback WHERE line_status='失败'")[0][0]
+    nfb = query(f"SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.restock_feedback WHERE prediction_run_id={demo_run}")[0][0]
+    nskip = query(f"SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.restock_feedback WHERE line_status='跳过' AND prediction_run_id={demo_run}")[0][0]
+    nfail = query(f"SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.restock_feedback WHERE line_status='失败' AND prediction_run_id={demo_run}")[0][0]
 
     fig, ax = plt.subplots(figsize=(9.0, 3.4), dpi=200)
     ax.set_xlim(0, 10.35)
@@ -161,14 +155,14 @@ SELECT COUNT(*), SUM(actual_qty), MIN(prediction_run_id) FROM dbo.restock_feedba
     plt.close(fig)
 
     # ---------- 图 3 三个场景 ----------
-    sc = query("""
+    sc = query(f"""
 SET NOCOUNT ON;
 SELECT b.batch_id, b.batch_status,
        (SELECT COUNT(*) FROM dbo.restock_feedback f WHERE f.batch_id=b.batch_id AND f.actual_qty>0) AS 入库商品数,
        (SELECT ISNULL(SUM(f.actual_qty),0) FROM dbo.restock_feedback f WHERE f.batch_id=b.batch_id) AS 入库件数,
        (SELECT COUNT(*) FROM dbo.restock_feedback f WHERE f.batch_id=b.batch_id AND f.restock_id IS NOT NULL) AS 补货单数,
        (SELECT COUNT(*) FROM dbo.restock_feedback f WHERE f.batch_id=b.batch_id) AS 反馈行数
-FROM dbo.restock_batch b ORDER BY b.batch_id;
+FROM dbo.restock_batch b WHERE b.prediction_run_id = {demo_run} ORDER BY b.batch_id;
 """)
     labels = [f"场景{x[0]} {'失败回滚' if x[1]=='失败' else ('正常提交' if int(x[3])>0 else '重复执行')}\n补货单 {x[4]} 张 / 反馈 {x[5]} 行" for x in sc]
     qty = [float(x[3]) for x in sc]

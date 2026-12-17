@@ -12,6 +12,7 @@
 CSV 用 utf-8-sig（带 BOM），Excel 直接双击打开不乱码；空值写成空单元格，
 不写 "NULL" 字样，避免被当成字符串。
 """
+import argparse
 import csv
 import subprocess
 import sys
@@ -22,7 +23,11 @@ INSTANCE = r"localhost\SQLEXPRESS"
 DB = "retail_ml"
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE.parent / "03_数据文件"
+_ap = argparse.ArgumentParser(description="导出 dbo.feature_dataset 为 CSV")
+_ap.add_argument("--out-dir", default=str(HERE.parent / "03_数据文件"),
+                 help="输出目录；默认 ../03_数据文件，v2 数据集可用 --out-dir ../03_数据文件/v2")
+_args = _ap.parse_args()
+OUT = Path(_args.out_dir)
 OUT.mkdir(parents=True, exist_ok=True)
 
 COLS = ["product_id", "product_name", "category_name", "sale_price", "cal_date", "day_index",

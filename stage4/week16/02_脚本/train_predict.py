@@ -252,7 +252,14 @@ def main():
     ap.add_argument("--no-write", action="store_true", help="只计算，不写回数据库")
     ap.add_argument("--simulate-failure", action="store_true", help="故意写一个不存在的商品，验证失败回滚与失败留痕")
     ap.add_argument("--ridge", type=float, default=DEFAULT_RIDGE, help="正规方程的岭项系数")
+    ap.add_argument("--out-dir", default=None,
+                    help="结果输出目录；默认 03_结果，另存跑可用 03_结果/v2 避免覆盖已有证据")
     args = ap.parse_args()
+
+    global OUT_DIR
+    if args.out_dir:
+        OUT_DIR = Path(args.out_dir).resolve()
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
 
     t0 = time.time()
     print("=" * 78)

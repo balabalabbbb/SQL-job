@@ -14,10 +14,12 @@
   · 库存快照里的 sold_qty 也用同一口径，退款单视为货已退回、不计出库。
 
 运行：
-    python 02_gen_synthetic_orders.py
+    python 02_gen_synthetic_orders.py                          # 默认 2026-09-11 起 90 天（v1，第15周交付口径）
+    python 02_gen_synthetic_orders.py --end 2026-12-17         # 延到指定日期（v2，支持“今天推明天”的动态预测日）
 产物：
     02_load_data.sql
 """
+import argparse
 import random
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -25,7 +27,7 @@ from pathlib import Path
 import os
 SEED = int(os.environ.get('NL_SEED', '2027'))   # 可用环境变量换种子；默认 2027（试过 7/42 有异常低日，2027 无低日）
 START = date(2026, 9, 11)       # 数据集窗口起点（含）
-DAYS = 90                       # 窗口长度：2026-09-11 ~ 2026-12-09
+DAYS = 90                       # 默认窗口长度：2026-09-11 ~ 2026-12-09（v1）
 OUT = Path(__file__).resolve().parent / "02_load_data.sql"
 
 # 商品：与 retail_store.product 的 10 个在售商品一致（编号、名称、类别、售价、单位）
@@ -71,6 +73,22 @@ def emit_insert(add, header, values, size=500):
 
 
 def main():
+    global START, DAYS
+    ap = argparse.ArgumentParser(description="第15周合成业务数据生成器（默认 90 天，可延到指定结束日）")
+    ap.add_argument("--start", default=START.isoformat(), help=f"窗口起点，默认 {START}")
+    ap.add_argument("--end", default=None, help="窗口结束日（含）；给了就把窗口延伸到这一天")
+    ap.add_argument("--days", type=int, default=None, help="窗口长度；与 --end 二选一")
+    ap.add_argument("--out", default=str(OUT), help="输出 SQL 路径，默认同目录 02_load_data.sql")
+    args = ap.parse_args()
+    START = date.fromisoformat(args.start)
+    if args.end:
+        DAYS = (date.fromisoformat(args.end) - START).days + 1
+    elif args.days:
+        DAYS = args.days
+    if DAYS < 30:
+        raise SystemExit("窗口太短（<30 天），无法做 7 日滞后特征与 14 天测试集")
+    out_path = Path(args.out)
+
     rnd = random.Random(SEED)
     lines = []
     add = lines.append
@@ -236,9 +254,9 @@ def main():
     emit_insert(add, "INSERT INTO dbo.fact_inventory_snapshot (snap_date, product_id, begin_qty, sold_qty, restock_qty, end_qty, min_threshold)", vals, 500)
     add("GO")
 
-    OUT.write_text("\n".join(lines) + "\n", encoding="utf-8-sig")
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8-sig")
     pay_cnt = sum(1 for o in orders if o[3] == "已支付")
-    print(f"写出 {OUT.name}")
+    print(f"写出 {out_path.name}（窗口 {START} ~ {START + timedelta(days=DAYS-1)}，{DAYS} 天）")
     print(f"  订单 {len(orders)} 单（已支付 {pay_cnt} / 已退款 {sum(1 for o in orders if o[3]=='已退款')} / "
           f"已取消 {sum(1 for o in orders if o[3]=='已取消')}）")
     print(f"  明细 {len(items)} 行，销量合计（已支付）{sum(v for (d, p), v in sold.items())} 件")

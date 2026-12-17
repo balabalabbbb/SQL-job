@@ -77,6 +77,11 @@ def main():
     ok_runs = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_run WHERE status='成功'"))
     check("A2 至少有一次成功运行", ok_runs >= 1, f"成功运行 {ok_runs} 次")
 
+    # 数据版本升级后（v1 900 行 → v2 980 行），只有“最新一次成功运行”应当与当前数据集对齐；
+    # 历史运行仍指向它当时用的版本，这正是 data_version 存在的意义。C 段因此只看最新运行。
+    latest = int(one("SET NOCOUNT ON; SELECT MAX(run_id) FROM dbo.prediction_run WHERE status='成功'"))
+    print(f"   （C 段核对对象：最新成功运行 run_id={latest}）")
+
     bad = q("SET NOCOUNT ON; SELECT r.run_id, COUNT(p.product_id) FROM dbo.prediction_run r "
             "LEFT JOIN dbo.prediction_result p ON p.run_id=r.run_id "
             "WHERE r.status='成功' GROUP BY r.run_id HAVING COUNT(p.product_id)<>10")
@@ -115,9 +120,9 @@ def main():
                       "WHERE split_flag='train' AND qty_lag1 IS NOT NULL AND qty_ma7 IS NOT NULL"))
     te_data = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.feature_dataset "
                       "WHERE split_flag='test' AND qty_lag1 IS NOT NULL AND qty_ma7 IS NOT NULL"))
-    n_bad = int(one(f"SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_run WHERE status='成功' "
-                    f"AND (train_rows*10 <> {tr_data} OR test_rows*10 <> {te_data})"))
-    check("B6 训练/测试行数与数据集实际切分吻合（每商品行数×10 = 数据集行数）", n_bad == 0,
+    n_bad = int(one(f"SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_run "
+                    f"WHERE run_id = {latest} AND (train_rows*10 <> {tr_data} OR test_rows*10 <> {te_data})"))
+    check("B6 训练/测试行数与数据集实际切分吻合（最新运行，每商品行数×10 = 数据集行数）", n_bad == 0,
           f"数据集 train {tr_data} 行 / test {te_data} 行；库内记 {total} 条结果、其中 {zero} 条建议量为 0")
 
     # 预测次日喂进去的两个特征必须能在数据集里找回原值：lag1 = 最后一天的销量，
@@ -127,55 +132,63 @@ def main():
 SET NOCOUNT ON;
 SELECT COUNT(*) FROM dbo.prediction_result p
 JOIN dbo.prediction_run u ON u.run_id = p.run_id
-WHERE u.status='成功' AND (
+WHERE u.run_id = {latest} AND (
     p.lag1_used <> (SELECT f.qty FROM dbo.feature_dataset f
                     WHERE f.product_id = p.product_id AND f.cal_date = '{maxd}')
  OR ABS(p.ma7_used - (SELECT ROUND(AVG(CAST(f.qty AS decimal(8,2))),2) FROM dbo.feature_dataset f
                       WHERE f.product_id = p.product_id
                         AND f.cal_date BETWEEN DATEADD(day,-6,'{maxd}') AND '{maxd}')) > 0.005)"""))
-    check("B7 落库的 lag1_used/ma7_used 等于数据集最后 7 天的实算值（证明未读入次日销量）",
+    check("B7 落库的 lag1_used/ma7_used 等于数据集最后 7 天的实算值（证明未读入次日销量，最新运行）",
           n_bad == 0, f"违规 {n_bad} 行；lag1 取 {maxd} 当日销量，ma7 取 {maxd} 前 7 日均值")
 
     # ---- C. 追溯 ---------------------------------------------------------
-    n_bad = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_result WHERE predict_date <> DATEADD(day,1,'" + maxd + "')"))
-    check("C1 预测日期 = 数据集最后一天 + 1", n_bad == 0, f"数据集止于 {maxd}，预测 {one('SET NOCOUNT ON; SELECT CONVERT(varchar(10),MIN(predict_date),23) FROM dbo.prediction_result')}")
+    n_bad = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_result "
+                    f"WHERE run_id = {latest} AND predict_date <> DATEADD(day,1,'" + maxd + "')"))
+    check("C1 预测日期 = 数据集最后一天 + 1（最新运行）", n_bad == 0,
+          f"数据集止于 {maxd}，最新运行预测 {one(f'SET NOCOUNT ON; SELECT CONVERT(varchar(10),MIN(predict_date),23) FROM dbo.prediction_result WHERE run_id={latest}')}")
 
     n_bad = int(one(f"""
 SET NOCOUNT ON;
 SELECT COUNT(*) FROM dbo.prediction_result p
 JOIN dbo.prediction_run u ON u.run_id = p.run_id
 JOIN dbo.feature_dataset f ON f.product_id = p.product_id AND f.cal_date = '{maxd}'
-WHERE u.status='成功' AND (p.cur_stock <> f.end_qty OR p.safety_stock <> f.min_threshold)"""))
+WHERE u.run_id = {latest} AND (p.cur_stock <> f.end_qty OR p.safety_stock <> f.min_threshold)"""))
     check("C2 当前库存/安全库存与数据集最后一天一致", n_bad == 0, f"违规 {n_bad} 行")
 
     # 行数只是前缀，真正要验的是哈希：用与写库时完全相同的算法现场重算一遍指纹
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import train_predict as tp
     fp_now = tp.data_fingerprint(tp.load_rows())
-    n_bad = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_run WHERE status='成功' "
-                    "AND data_version <> " + tp.sql_str(fp_now)))
-    check("C3 data_version 与当前数据集完全一致（行数+区间+哈希现场重算）", n_bad == 0, fp_now)
+    n_bad = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_run "
+                    f"WHERE run_id = {latest} AND data_version <> " + tp.sql_str(fp_now)))
+    n_old = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_run WHERE status='成功' "
+                    f"AND run_id <> {latest} AND data_version <> " + tp.sql_str(fp_now)))
+    check("C3 最新运行的 data_version = 当前数据集指纹（行数+区间+哈希现场重算）", n_bad == 0,
+          f"{fp_now}；另有 {n_old} 次历史运行指向旧版本（v1，属正常留痕）")
 
     n_bad = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_run WHERE status='成功' AND (LEN(script_sha)<>64 OR script_sha LIKE '%[^0-9a-f]%')"))
     check("C4 script_sha 是 64 位小写十六进制（能定位到具体脚本版本）", n_bad == 0, f"违规 {n_bad} 行")
 
-    check("C5 训练截止日固定为 split_flag='train' 的最后一天（不随机切分）",
-          one("SET NOCOUNT ON; SELECT CONVERT(varchar(10),MAX(cal_date),23) FROM dbo.feature_dataset WHERE split_flag='train'") == "2026-11-25"
-          and int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_run WHERE train_end <> '2026-11-25'")) == 0,
-          "train_end = 2026-11-25")
+    train_last = one("SET NOCOUNT ON; SELECT CONVERT(varchar(10),MAX(cal_date),23) FROM dbo.feature_dataset WHERE split_flag='train'")
+    n_bad = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.prediction_run "
+                    f"WHERE run_id = {latest} AND train_end <> '{train_last}'"))
+    check("C5 训练截止日固定为 split_flag='train' 的最后一天（不随机切分）", n_bad == 0,
+          f"当前数据集 train 最后一天 {train_last}，最新运行 train_end 一致")
 
     # 模型指标与评估文件一致（防止库里数字和报告脱节）
-    ev = BASE / "03_结果" / "测试集评估.txt"
+    ev = BASE / "03_结果" / "v2" / "测试集评估.txt"
+    if not ev.exists():
+        ev = BASE / "03_结果" / "测试集评估.txt"
     if ev.exists():
         diff = 0
         for line in ev.read_text(encoding="utf-8").splitlines():
             parts = line.split()
             if len(parts) >= 4 and parts[0].startswith("P") and parts[0][1:].isdigit():
                 pid, mae = parts[0], float(parts[1])
-                db_mae = float(one(f"SET NOCOUNT ON; SELECT MAX(test_mae) FROM dbo.prediction_result WHERE product_id='{pid}'"))
+                db_mae = float(one(f"SET NOCOUNT ON; SELECT MAX(test_mae) FROM dbo.prediction_result WHERE run_id={latest} AND product_id='{pid}'"))
                 if abs(db_mae - mae) > 0.006:
                     diff += 1
-        check("C6 库里的 test_mae 与测试集评估文件一致", diff == 0, f"不一致 {diff} 个商品")
+        check("C6 库里的 test_mae 与测试集评估文件一致（最新运行 vs 评估文件）", diff == 0, f"不一致 {diff} 个商品；文件 {ev.name}")
     else:
         check("C6 测试集评估文件存在", False, "缺 03_结果/测试集评估.txt")
 

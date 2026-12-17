@@ -18,8 +18,8 @@
 -- 数量口径
 --   需求阈值 = pred_qty_int + safety_stock
 --   应补数量 = max(0, 需求阈值 − 交易库实时库存)
---   分析库里的 suggest_qty 是基于 12-09 分析快照库存（214~239 件）算的，与交易库
---   实时库存不同，因此只作为参考值存进反馈，实际量按实时库存重算——差异写进 reason。
+--   分析库里的 suggest_qty 是基于分析库库存快照（量级 200 件左右）算的，与交易库
+--   实时库存（量级几十件）不同，因此只作为参考值存进反馈，实际量按实时库存重算——差异写进 reason。
 --
 -- 原子性
 --   补货单 / 库存 / 调整流水 / 成功反馈 在同一事务里，任一步失败整体回滚。
@@ -196,7 +196,7 @@ BEGIN
                                     + N' + 安全 ' + CAST(@safety AS VARCHAR(10))
                                     + N' − 实时库存 ' + CAST(@before AS VARCHAR(10))
                                     + N'；分析库建议量 ' + CAST(@sugg AS VARCHAR(10))
-                                    + N'（基于 12-09 快照库存）'
+                                    + N'（基于分析库库存快照，非实时）'
                                     + CASE WHEN @pstatus = '缺货' THEN N'；补货后状态 缺货→在售' ELSE N'' END;
                         INSERT INTO dbo.restock_feedback
                             (batch_id, restock_id, product_id, prediction_run_id, predict_date,

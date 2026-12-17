@@ -138,8 +138,14 @@ def main():
 
     total_now = int(one("SET NOCOUNT ON; SELECT SUM(quantity) FROM dbo.inventory"))
     restocked = int(one("SET NOCOUNT ON; SELECT ISNULL(SUM(actual_qty),0) FROM dbo.restock_feedback WHERE line_status='成功'"))
-    check("C6 当前库存合计 = 基线 + 成功补货量", total_now == BASELINE_TOTAL + restocked,
-          f"基线 {BASELINE_TOTAL} + 补货 {restocked} = {BASELINE_TOTAL + restocked}，实际 {total_now}")
+    # 并发压测会临时压低再还原库存（reason 以“并发压测”开头，净和为 0），
+    # 这类“非补货入库”的调整必须计入对账，否则合计对不上。
+    other_adj = int(one("""SET NOCOUNT ON;
+        SELECT ISNULL(SUM(adjust_quantity),0) FROM dbo.inventory_adjustment
+        WHERE reason NOT LIKE N'补货入库%'"""))
+    expect_total = BASELINE_TOTAL + restocked + other_adj
+    check("C6 当前库存合计 = 基线 + 成功补货量 + 其他调整", total_now == expect_total,
+          f"基线 {BASELINE_TOTAL} + 补货 {restocked} + 其他调整 {other_adj} = {expect_total}，实际 {total_now}")
 
     s1 = int(one("SET NOCOUNT ON; SELECT ISNULL(SUM(actual_qty),0) FROM dbo.restock_feedback WHERE line_status='成功'"))
     s2 = int(one("SET NOCOUNT ON; SELECT ISNULL(SUM(restock_quantity),0) FROM dbo.restock_order WHERE prediction_run_id IS NOT NULL"))
@@ -169,11 +175,24 @@ def main():
         WHERE prediction_run_id IS NOT NULL GROUP BY prediction_run_id, product_id HAVING COUNT(*) > 1""")
     check("E1 同一预测运行下每个商品最多一张补货单", not dup, "" if not dup else str(dup))
 
-    last_ok = one("SET NOCOUNT ON; SELECT MAX(batch_id) FROM dbo.restock_batch WHERE batch_status='成功'")
-    last_actual = int(one(f"SET NOCOUNT ON; SELECT ISNULL(SUM(actual_qty),0) FROM dbo.restock_feedback WHERE batch_id={last_ok}")) if last_ok else -1
-    n_ok_batches = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.restock_batch WHERE batch_status='成功'"))
-    check("E2 重复执行的那一批实际入库为 0（没有重复加库存）", n_ok_batches >= 2 and last_actual == 0,
-          f"成功批次 {n_ok_batches} 个，最后一批实入 {last_actual} 件")
+    # E2：找“同一预测运行被补第二次”的那些批次（前一次已成功入库），它们必须实入 0。
+    # 不取“最后一批”——每日调度会不断追加新的正常批次，最后一批本该有量。
+    rep_batch = one("""SET NOCOUNT ON;
+        SELECT MAX(b.batch_id) FROM dbo.restock_batch b
+        WHERE b.batch_status='成功' AND EXISTS (
+            SELECT 1 FROM dbo.restock_batch p
+            WHERE p.prediction_run_id = b.prediction_run_id
+              AND p.batch_status='成功' AND p.batch_id < b.batch_id
+              AND EXISTS (SELECT 1 FROM dbo.restock_feedback f
+                          WHERE f.batch_id=p.batch_id AND f.line_status='成功'))""")
+    if rep_batch:
+        rep_actual = int(one(f"SET NOCOUNT ON; SELECT ISNULL(SUM(actual_qty),0) FROM dbo.restock_feedback WHERE batch_id={rep_batch}"))
+        n_ok_batches = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.restock_batch WHERE batch_status='成功'"))
+        check("E2 重复执行的那一批实际入库为 0（没有重复加库存）", rep_actual == 0,
+              f"成功批次 {n_ok_batches} 个；重复批次 batch_id={rep_batch}，实入 {rep_actual} 件")
+    else:
+        check("E2 重复执行的那一批实际入库为 0（没有重复加库存）", False,
+              "库里找不到“同 run 补第二次”的批次（先跑 test_loop.sql 场景 3 或 并发压测.ps1 实验 B）")
 
     # ---------------- F 追溯 ----------------
     bad = int(one("""SET NOCOUNT ON;

@@ -20,6 +20,12 @@ DELETE FROM dbo.restock_feedback;
 DELETE FROM dbo.restock_batch;
 DELETE FROM dbo.restock_order WHERE prediction_run_id IS NOT NULL;
 DELETE FROM dbo.inventory_adjustment WHERE reason LIKE '补货入库(预测驱动)%';
+/* 并发压测留下的预置/还原流水（reason 以“并发压测”开头）也属于本流程，一并清掉，否则库存对账会对不上 */
+DELETE FROM dbo.inventory_adjustment WHERE reason LIKE N'并发压测%';
+/* 第 10/12 周演示留下的“销售出库 / 人工补货入库”流水：它们的效果已被下面的
+   “库存直接写回基线”覆盖，若继续留在这张表里会让 C6 的“合计 = 基线 + 补货 + 其他调整”
+   差 3 件和 10 件。这两条流水的历史证据在第 10/12 周自己的执行结果里，这里清掉不影响它们。 */
+DELETE FROM dbo.inventory_adjustment WHERE reason IN (N'销售出库', N'补货入库');
 
 /* 2. 库存回到基线 */
 UPDATE dbo.inventory SET quantity = v.q, last_updated = SYSDATETIME(), last_updated_by = 1
