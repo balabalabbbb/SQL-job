@@ -3,10 +3,21 @@
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
-$R    = "C:\Users\HUAWEI\Doubao\chats\2026-11-18\new-chat-1\SQL-job\stage4"
-$PW   = "C:\Users\HUAWEI\AppData\Local\Doubao\User Data\sandbox_runtime\bases\443d029cf52a32ab98529bf54f395ce1\pwsh\pwsh.exe"
-$PY   = "C:\Users\HUAWEI\AppData\Local\Doubao\User Data\sandbox_runtime\bases\443d029cf52a32ab98529bf54f395ce1\python\python.exe"
-$SQL  = "C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\SQLCMD.EXE"
+# 路径按本脚本位置推导：脚本在 <仓库>\stage4\截图工具\ 下，$R 即 stage4
+$R    = Split-Path $PSScriptRoot -Parent
+
+function Resolve-Exe([string]$name, [string[]]$fallbacks) {
+    $c = Get-Command $name -ErrorAction SilentlyContinue
+    if ($c -and $c.Source) { return $c.Source }
+    foreach ($p in $fallbacks) {
+        $hit = Get-ChildItem $p -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($hit) { return $hit.FullName }
+    }
+    return $name
+}
+$PW   = Resolve-Exe "pwsh" @("$env:LOCALAPPDATA\Doubao\User Data\sandbox_runtime\bases\*\pwsh\pwsh.exe", "$env:ProgramFiles\PowerShell\7\pwsh.exe")
+$PY   = Resolve-Exe "python" @("$env:LOCALAPPDATA\Doubao\User Data\sandbox_runtime\bases\*\python\python.exe", "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe")
+$SQL  = Resolve-Exe "sqlcmd" @("$env:ProgramFiles\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\SQLCMD.EXE", "$env:ProgramFiles\Microsoft SQL Server\Client SDK\ODBC\*\Tools\Binn\SQLCMD.EXE")
 $CAP  = "$R\截图工具\capture_window.ps1"
 
 $PRE  = "chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; `$env:PYTHONIOENCODING='utf-8'; "

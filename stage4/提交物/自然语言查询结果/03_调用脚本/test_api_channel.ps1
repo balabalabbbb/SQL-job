@@ -2,15 +2,35 @@
 # 做法：起本地 OpenAI 兼容桩服务（mock_chat_server.py，只监听 127.0.0.1），让 nl2sql.py
 #       用 --provider api 真正经 HTTP 取回答，再把落盘的 SQL 与 cache 通道的结果逐字比对。
 # 覆盖三种情形：正常往返（14/14）、服务不可达（应退出码 4 且不落盘）、服务报 500（应退出码 4）。
-# 用法：pwsh -NoProfile -File test_api_channel.ps1 [-Python <python.exe>]
+# 用法：pwsh -NoProfile -File test_api_channel.ps1 [-Python <python.exe>] [-Port 8791]
+# 说明：不传 -Python 时按 PATH → py 启动器 → 常见安装目录 的顺序自动找 python，找不到会明确报错。
 param(
-    [string]$Python = "C:\Users\HUAWEI\AppData\Local\Doubao\User Data\sandbox_runtime\bases\443d029cf52a32ab98529bf54f395ce1\python\python.exe",
+    [string]$Python = "",
     [int]$Port = 8791
 )
 
 $ErrorActionPreference = "Continue"
 $env:PYTHONIOENCODING = "utf-8"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
+
+if (-not $Python) {
+    $cmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($cmd -and $cmd.Source) { $Python = $cmd.Source }
+}
+if (-not $Python) {
+    foreach ($p in @(
+            "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe",
+            "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe",
+            "$env:ProgramFiles\Python3*\python.exe",
+            "$env:LOCALAPPDATA\Doubao\User Data\sandbox_runtime\bases\*\python\python.exe")) {
+        $hit = Get-ChildItem $p -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($hit) { $Python = $hit.FullName; break }
+    }
+}
+if (-not $Python -or -not (Test-Path -LiteralPath $Python)) {
+    "找不到可用的 python。请安装 Python 3 后重试，或用 -Python <python.exe 的绝对路径> 指定。" | Write-Output
+    exit 9
+}
 $here = $PSScriptRoot
 $base = Split-Path $here -Parent
 $nl = Join-Path $here "nl2sql.py"
@@ -19,6 +39,9 @@ $tmp = Join-Path $env:TEMP "nl2sql_api_check"
 if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
 New-Item -ItemType Directory -Force $tmp | Out-Null
 $mockLog = Join-Path $tmp "mock_requests.jsonl"
+# 试跑的日志与 prompt 全部落临时目录，不污染 03_调用脚本/run_log.jsonl 与 rendered_prompts
+$tLog = Join-Path $tmp "run_log_test.jsonl"
+$tPrompt = Join-Path $tmp "prompts"
 
 $pass = 0; $fail = 0
 function Check($name, $cond, $detail) {
@@ -52,7 +75,7 @@ $ready = [bool]$srv
 Check "桩服务启动" $ready "端口 $Port 可连接"
 
 $out1 = Join-Path $tmp "round1"
-$o1 = & $Python $nl --round 1 --provider api --template v1 --base-url "http://127.0.0.1:$Port/v1" --model "mock-replay-round1" --out-dir $out1 2>&1
+$o1 = & $Python $nl --round 1 --provider api --template v1 --base-url "http://127.0.0.1:$Port/v1" --model "mock-replay-round1" --out-dir $out1 --log-path $tLog --prompt-dir $tPrompt 2>&1
 $e1 = $LASTEXITCODE
 $o1 | ForEach-Object { "    $_" }
 $n1 = @(Get-ChildItem $out1 -Filter "round1_q*.sql" -ErrorAction SilentlyContinue).Count
@@ -63,7 +86,7 @@ Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue      # 第二轮�
 Start-Sleep -Milliseconds 600
 $srv = Start-Mock "2"
 $out2 = Join-Path $tmp "round2"
-$o2 = & $Python $nl --round 2 --provider api --template v2 --base-url "http://127.0.0.1:$Port/v1" --model "mock-replay-round2" --out-dir $out2 2>&1
+$o2 = & $Python $nl --round 2 --provider api --template v2 --base-url "http://127.0.0.1:$Port/v1" --model "mock-replay-round2" --out-dir $out2 --log-path $tLog --prompt-dir $tPrompt 2>&1
 $e2 = $LASTEXITCODE
 $o2 | ForEach-Object { "    $_" }
 $n2 = @(Get-ChildItem $out2 -Filter "round2_q*.sql" -ErrorAction SilentlyContinue).Count
@@ -97,7 +120,7 @@ if ($reqs.Count -gt 0) { "    请求日志首条：" + $reqs[0] }
 Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 800
 $dead = Join-Path $tmp "dead"
-$o3 = & $Python $nl --round 1 --provider api --template v1 --base-url "http://127.0.0.1:$Port/v1" --model "mock-replay-round1" --out-dir $dead 2>&1
+$o3 = & $Python $nl --round 1 --provider api --template v1 --base-url "http://127.0.0.1:$Port/v1" --model "mock-replay-round1" --out-dir $dead --log-path $tLog --prompt-dir $tPrompt 2>&1
 $e3 = $LASTEXITCODE
 $o3 | ForEach-Object { "    $_" }
 $n3 = @(Get-ChildItem $dead -Filter "*.sql" -ErrorAction SilentlyContinue).Count
@@ -112,7 +135,7 @@ for ($i = 0; $i -lt 50; $i++) {
     try { $c = New-Object Net.Sockets.TcpClient; $c.Connect("127.0.0.1", $Port); $c.Close(); break } catch { Start-Sleep -Milliseconds 200 }
 }
 $bad = Join-Path $tmp "bad"
-$o4 = & $Python $nl --round 1 --provider api --template v1 --base-url "http://127.0.0.1:$Port/v1" --model "mock-replay-round1" --out-dir $bad 2>&1
+$o4 = & $Python $nl --round 1 --provider api --template v1 --base-url "http://127.0.0.1:$Port/v1" --model "mock-replay-round1" --out-dir $bad --log-path $tLog --prompt-dir $tPrompt 2>&1
 $e4 = $LASTEXITCODE
 $o4 | ForEach-Object { "    $_" }
 $n4 = @(Get-ChildItem $bad -Filter "*.sql" -ErrorAction SilentlyContinue).Count
@@ -123,7 +146,7 @@ Stop-Process -Id $srv2.Id -Force -ErrorAction SilentlyContinue
 ""
 "【情形 4】未设密钥时的兜底提示"
 $env:NL2SQL_API_KEY = ""
-$o5 = & $Python $nl --round 1 --provider api --template v1 --base-url "http://127.0.0.1:$Port/v1" --out-dir (Join-Path $tmp "nokey") 2>&1
+$o5 = & $Python $nl --round 1 --provider api --template v1 --base-url "http://127.0.0.1:$Port/v1" --out-dir (Join-Path $tmp "nokey") --log-path $tLog --prompt-dir $tPrompt 2>&1
 $e5 = $LASTEXITCODE
 $o5 | ForEach-Object { "    $_" }
 Check "缺密钥退出码为 2" ($e5 -eq 2) "exit=$e5"

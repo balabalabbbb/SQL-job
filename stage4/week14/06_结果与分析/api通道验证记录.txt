@@ -1,5 +1,5 @@
 ==============================================================
-nl2sql api 通道验证  2026-12-17 19:10:01
+nl2sql api 通道验证  2026-12-17 19:19:39
 python : C:\Users\HUAWEI\AppData\Local\Doubao\User Data\sandbox_runtime\bases\443d029cf52a32ab98529bf54f395ce1\python\python.exe
 桩服务 : http://127.0.0.1:8791/v1/chat/completions（回放 _model_out 中已存回答）
 ==============================================================
@@ -18,7 +18,7 @@ python : C:\Users\HUAWEI\AppData\Local\Doubao\User Data\sandbox_runtime\bases\44
   [PASS] 桩服务收到 2 次真实 HTTP 请求  2 条
   [PASS] 每个请求都带 Bearer 鉴权头  2/2
   [PASS] 请求体包含全部 14 个题号  qid_count=14
-    请求日志首条：{"ts": "2026-12-17T19:10:02+08:00", "path": "/v1/chat/completions", "model": "mock-replay-round1", "prompt_chars": 2306, "qid_count": 14, "auth_bearer_present": true, "forced_status": ""}
+    请求日志首条：{"ts": "2026-12-17T19:19:40+08:00", "path": "/v1/chat/completions", "model": "mock-replay-round1", "prompt_chars": 2306, "qid_count": 14, "auth_bearer_present": true, "forced_status": ""}
 
 【情形 2】服务不可达：停掉桩服务后再调 api 通道
     [nl2sql] round=1 template=v1 sha=8d35e0ac7852b29e questions=14 prompt_chars=2306
@@ -42,8 +42,8 @@ python : C:\Users\HUAWEI\AppData\Local\Doubao\User Data\sandbox_runtime\bases\44
 --------------------------------------------------------------
 合计：PASS 14 项，FAIL 0 项
 运行日志：C:\Users\HUAWEI\AppData\Local\Temp\nl2sql_api_check\mock_requests.jsonl
-    {"ts": "2026-12-17T19:10:02+08:00", "path": "/v1/chat/completions", "model": "mock-replay-round1", "prompt_chars": 2306, "qid_count": 14, "auth_bearer_present": true, "forced_status": ""}
-    {"ts": "2026-12-17T19:10:04+08:00", "path": "/v1/chat/completions", "model": "mock-replay-round2", "prompt_chars": 4813, "qid_count": 14, "auth_bearer_present": true, "forced_status": ""}
-    {"ts": "2026-12-17T19:10:08+08:00", "path": "/v1/chat/completions", "model": "mock-replay-round1", "prompt_chars": 2306, "qid_count": 14, "auth_bearer_present": true, "forced_status": "500"}
+    {"ts": "2026-12-17T19:19:40+08:00", "path": "/v1/chat/completions", "model": "mock-replay-round1", "prompt_chars": 2306, "qid_count": 14, "auth_bearer_present": true, "forced_status": ""}
+    {"ts": "2026-12-17T19:19:42+08:00", "path": "/v1/chat/completions", "model": "mock-replay-round2", "prompt_chars": 4813, "qid_count": 14, "auth_bearer_present": true, "forced_status": ""}
+    {"ts": "2026-12-17T19:19:46+08:00", "path": "/v1/chat/completions", "model": "mock-replay-round1", "prompt_chars": 2306, "qid_count": 14, "auth_bearer_present": true, "forced_status": "500"}
 结论：api 通道链路（请求构造 → HTTP 往返 → 响应解析 → QNN 切分 → 落盘 → 记账）全部通过
 --------------------------------------------------------------

@@ -133,6 +133,10 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--out-dir", default=None,
                     help="把生成的 SQL 写到指定目录（如 _replay），避免覆盖第14周留存的证据文件；文件名与默认一致")
+    ap.add_argument("--log-path", default=None,
+                    help="运行日志落盘位置，默认 03_调用脚本/run_log.jsonl；试跑时指到临时目录可不污染正式日志")
+    ap.add_argument("--prompt-dir", default=None,
+                    help="渲染后 prompt 的落盘位置，默认 03_调用脚本/rendered_prompts")
     args = ap.parse_args()
 
     template_name = args.template or ("v1" if args.round == 1 else "v2")
@@ -141,8 +145,10 @@ def main() -> int:
 
     out_dir = Path(args.out_dir) if args.out_dir else OUT_DIR[args.round]
     out_dir.mkdir(parents=True, exist_ok=True)
-    PROMPT_DIR.mkdir(parents=True, exist_ok=True)
-    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    prompt_dir = Path(args.prompt_dir) if args.prompt_dir else PROMPT_DIR
+    log_file = Path(args.log_path) if args.log_path else LOG_FILE
+    prompt_dir.mkdir(parents=True, exist_ok=True)
+    log_file.parent.mkdir(parents=True, exist_ok=True)
 
     ping = build_prompt(template, questions)
     print(f"[nl2sql] round={args.round} template={template_name} sha={sha(template)} "
@@ -195,7 +201,7 @@ def main() -> int:
 
     stamp = datetime.now().astimezone().isoformat(timespec="seconds")
     written = 0
-    with LOG_FILE.open("a", encoding="utf-8") as log:
+    with log_file.open("a", encoding="utf-8") as log:
         for q in questions:
             qid = q["id"]
             if qid not in answers:
@@ -214,7 +220,7 @@ def main() -> int:
 
             # 保存渲染后的 prompt，便于复现
             one = build_prompt(template, [q])
-            (PROMPT_DIR / f"round{args.round}_{qid.lower()}_prompt.md").write_text(one, encoding="utf-8")
+            (prompt_dir / f"round{args.round}_{qid.lower()}_prompt.md").write_text(one, encoding="utf-8")
 
             try:
                 rel = str(fname.relative_to(BASE))
