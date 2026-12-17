@@ -67,10 +67,11 @@ SQL-job/
 ├── 组内分工.md
 ├── ai_log.md                  AI 使用记录（按诉求逐条，含人工修正）
 ├── 个人课程总结_胡海博.md       心得与改进建议
-├── 代码/                      第 10—13 周全部数据库对象脚本（汇总版）+ 5 个并发实验脚本 + 10 个并发 SQL
-│   └── 并发实验SQL/
+├── 代码/                      第 10—13 周数据库对象脚本（汇总版）+ 5 个并发实验脚本 + 10 个并发 SQL
+│   ├── 并发实验SQL/
+│   └── 前置与测试脚本/        00_schema_change / reset_demo / 00_setup（层级表与补货单）/ test_trigger_window / test_week12
 ├── 自然语言查询结果/            第 14 周：01_模式上下文 / 02_问题与提示模板 / 03_调用脚本 / 04_首轮SQL / 05_第二轮SQL / 06_结果与分析 / 截图 / _model_out
-├── 预测销量代码/                第 15—16 周：01_建表 / 02_脚本 / 03_结果 / 04_说明 / 数据集 / 图
+├── 预测销量代码/                第 15—16 周：01_建表 / 02_脚本 / 03_结果（当前 v2 + 快照_v1）/ 04_说明 / 数据集 / 图
 ├── 补货闭环/                   第 17 周：建表 / 脚本 / 执行 / 结果 / 文档 / 图
 └── 展示材料/                   学期展示索引（六段主线 + 图片清单 + 可现场跑的三条验证 + 预判问题）
     ├── 学期展示材料索引.md
@@ -169,6 +170,8 @@ python "stage4\week17\02_脚本\check_restock_loop.py"
 
 ### 6.0 预测线代码结构图
 
+下图是当前 v2 口径（2120 单 / 4205 明细 / 特征集 980 行 / 训练 840 / 预测 2026-12-18）。v1 快照对应 1933 单 / 3816 明细 / 900 行 / 训练 760，仅作对照。
+
 ```
 stage4/week15/                                     stage4/week16/
 ┌──────────────────────────────┐                   ┌─────────────────────────────┐
@@ -177,13 +180,13 @@ stage4/week15/                                     stage4/week16/
 │      └→ retail_ml 5 张表      │                   │   prediction_run            │
 │  02_gen_synthetic_orders.py  │                   │   prediction_result          │
 │      └→ 02_load_data.sql     │                   │        ▲                     │
-│           └→ 1933 单 / 3816 明细│                  │        │ 写回（run 级 10 行） │
+│           └→ 2120 单 / 4205 明细│                  │        │ 写回（run 级 10 行） │
 │ 02_特征数据集/                 │                   │ 02_脚本/                     │
 │  feature_dataset.sql         │                   │  train_predict.py ───────────┘
-│      └→ feature_dataset 900 行│  ──── 读 ────→    │   ├ 读 feature_dataset       │
+│      └→ feature_dataset 980 行│  ──── 读 ────→    │   ├ 读 feature_dataset       │
 │  export_dataset.py           │                   │   ├ 按商品拟合 10 个线性模型  │
 │      └→ feature_dataset.csv  │                   │   ├ 预测次日 2026-12-18       │
-│         train.csv(760)/      │                   │   ├ 算 pred_qty_int + 建议量  │
+│         train.csv(840)/      │                   │   ├ 算 pred_qty_int + 建议量  │
 │         test.csv(140)        │                   │   └ 出 预测结果.csv          │
 │ 05_质量检查/                  │                   │  check_prediction.py         │
 │  quality_check.sql → 16 项   │                   │   └→ 21 项 PASS/FAIL         │
