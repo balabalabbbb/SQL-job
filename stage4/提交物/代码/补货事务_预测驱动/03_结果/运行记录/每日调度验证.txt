@@ -1,0 +1,19 @@
+===== 每日调度注册与验证  2026-12-17 16:30:52 =====
+注册前：prediction_run 16 行，restock_batch 6 行，日志 4 行
+注册计划任务：RetailDailyPredRestock，每天 08:00
+  程序：C:\Users\HUAWEI\AppData\Local\Doubao\User Data\sandbox_runtime\bases\443d029cf52a32ab98529bf54f395ce1\pwsh\pwsh.exe
+  参数：-NoProfile -ExecutionPolicy Bypass -File "C:\Users\HUAWEI\Doubao\chats\2026-11-18\new-chat-1\SQL-job\stage4\week17\03_执行\..\02_脚本\daily_job.ps1"
+[PASS] V0 计划任务已创建  状态 Ready，触发器 每天 08:00
+立即触发一次：Start-ScheduledTask
+计划任务：状态 Ready，上次运行 2026/12/17 16:30:54，上次结果 0，等待 8 秒
+[PASS] V1 计划任务已真实触发并跑完  LastRunTime=2026/12/17 16:30:54，prediction_run 由 16 增到 17
+跑完后 prediction_run 17 行（+1）：18 / 2026-12-18 / 成功 / feature_dataset rows=980 2026-09-11~2026-12-17 sha256=dfc9b1266b75d369
+[PASS] V2 prediction_run 新增 1 行且成功  +1，最新：18 / 2026-12-18 / 成功 / feature_dataset rows=980 2026-09-11~2026-12-17 sha256=dfc9b1266b75d369
+任务跑完后 restock_batch 7 行（+1）：53 / run 18 / 成功
+[PASS] V3 restock_batch 新增 1 行且指向本次运行  +1，最新：53 / run 18 / 成功（本次 run 18）
+日志 5 行（+1）：2026-12-17 16:30:56 | status=成功 | run_id=18 | predict_date=2026-12-18 | restock_batch=53 | 入库商品数=0 | out=C:\Users\HUAWEI\Doubao\chats\2026-11-18\new-chat-1\SQL-job\stage4\week17\02_脚本\..\03_结果\每日_20261217_163056
+[PASS] V4 每日调度日志新增 1 行且 status=成功  +1
+验证完已删除计划任务（不在机器上留后台作业）：已删除
+[PASS] V5 验证后任务已清理  schtasks /Query 查不到 RetailDailyPredRestock
+
+结论：每日调度端到端跑通（V0-V5 全部通过）

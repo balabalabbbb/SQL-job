@@ -89,6 +89,7 @@ def split_answers(raw_text: str, ids):
 
 
 def call_api(prompt: str, cfg: dict) -> str:
+    import urllib.error
     import urllib.request
 
     base = cfg["base_url"].rstrip("/")
@@ -104,8 +105,20 @@ def call_api(prompt: str, cfg: dict) -> str:
         headers={"Content-Type": "application/json", "Authorization": "Bearer " + cfg["api_key"]},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=cfg.get("timeout", 120)) as r:
-        data = json.loads(r.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=cfg.get("timeout", 120)) as r:
+            raw = r.read().decode("utf-8")
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "replace")[:300]
+        raise RuntimeError(f"HTTP {e.code} {e.reason} | 响应体：{body}") from e
+    except urllib.error.URLError as e:
+        raise RuntimeError(f"无法连接 {base}（{e.reason}）") from e
+    except TimeoutError as e:
+        raise RuntimeError(f"请求超时（{cfg.get('timeout', 120)}s）") from e
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise RuntimeError(f"响应不是合法 JSON，前 200 字：{raw[:200]}") from e
     return data["choices"][0]["message"]["content"]
 
 
@@ -115,6 +128,8 @@ def main() -> int:
     ap.add_argument("--provider", choices=["cache", "api"], default="cache")
     ap.add_argument("--template", choices=["v1", "v2"], default=None)
     ap.add_argument("--model", default=None)
+    ap.add_argument("--base-url", default=None,
+                    help="覆盖 run_config.json 的 api.base_url，便于指向本地 OpenAI 兼容服务（如 http://127.0.0.1:8791/v1）")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--out-dir", default=None,
                     help="把生成的 SQL 写到指定目录（如 _replay），避免覆盖第14周留存的证据文件；文件名与默认一致")
@@ -141,16 +156,31 @@ def main() -> int:
     cfg = {}
     if args.provider == "api":
         cfg = json.loads((BASE / "03_调用脚本" / "run_config.json").read_text(encoding="utf-8"))["api"]
+        if args.base_url:
+            cfg["base_url"] = args.base_url
+        if args.model:
+            cfg["model"] = args.model
         cfg["api_key"] = os.environ.get("NL2SQL_API_KEY", cfg.get("api_key", ""))
         if not cfg["api_key"]:
             print("[nl2sql] 未提供 NL2SQL_API_KEY，api 通道不可用", file=sys.stderr)
+            return 2
+        if not cfg.get("model"):
+            print("[nl2sql] api.model 为空，请在 run_config.json 或用 --model 指定模型名", file=sys.stderr)
             return 2
     model_name = args.model or cfg.get("model") or "local-chat-model(人工回填通道)"
 
     # 取模型原始回答
     if args.provider == "api":
-        answer_all = call_api(ping, cfg)
+        try:
+            answer_all = call_api(ping, cfg)
+        except RuntimeError as e:
+            print(f"[nl2sql] 调用失败：{e}", file=sys.stderr)
+            print("[nl2sql] 退出码 4；不写入任何 SQL 文件，证据目录保持干净", file=sys.stderr)
+            return 4
         answers = split_answers(answer_all, [q["id"] for q in questions]) or {}
+        if not answers:
+            print("[nl2sql] 回答未能按 QNN 切分，退出码 5", file=sys.stderr)
+            return 5
     else:
         answer_all = ""
         answers = {}
@@ -186,11 +216,16 @@ def main() -> int:
             one = build_prompt(template, [q])
             (PROMPT_DIR / f"round{args.round}_{qid.lower()}_prompt.md").write_text(one, encoding="utf-8")
 
+            try:
+                rel = str(fname.relative_to(BASE))
+            except ValueError:                       # --out-dir 指到 BASE 之外时按绝对路径记
+                rel = str(fname)
+
             log.write(json.dumps({
                 "ts": stamp, "round": args.round, "qid": qid, "provider": args.provider,
                 "model": model_name, "template": template_name, "template_sha": sha(template),
                 "prompt_chars": len(one), "raw_chars": len(raw),
-                "sql_sha": sha(sql), "file": str(fname.relative_to(BASE)),
+                "sql_sha": sha(sql), "file": rel,
                 "has_sql_fence": "```" in raw.lower(),
             }, ensure_ascii=False) + "\n")
             written += 1

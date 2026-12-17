@@ -217,6 +217,6 @@ SQL-job/
 | 代码汇总（`procedure.sql` / `function.sql` / `trigger.sql` / `window_query.sql` / `recursive_query.sql` / `order_transaction.sql` / `restock_transaction.sql` / 并发实验脚本 / 第 17 周补货事务 `补货事务_预测驱动/`） | `stage4/提交物/代码/` |
 | 自然语言查询结果（模式上下文、问题清单与两版提示、首轮/二轮 SQL、结果与分析、8 张图） | `stage4/提交物/自然语言查询结果/` |
 | 预测销量代码（数据集脚本与 CSV、训练/测试说明、`train_predict.py`、预测结果、运行记录、9 张图） | `stage4/提交物/预测销量代码/` |
-| 阶段报告插图（33 张，文件名即图号） | `stage4/提交物/阶段报告_图/` |
+| 阶段报告插图（35 张，文件名即图号） | `stage4/提交物/阶段报告_图/` |
 | 组内分工 / ai_log | `stage4/提交物/组内分工.md`、`ai_log.md` |
 | 第 17 周补货闭环（不在提交物内，证据留在周目录） | `stage4/week17/` |

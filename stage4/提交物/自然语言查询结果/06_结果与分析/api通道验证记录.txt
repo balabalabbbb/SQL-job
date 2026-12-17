@@ -1,0 +1,49 @@
+==============================================================
+nl2sql api 通道验证  2026-12-17 19:10:01
+python : C:\Users\HUAWEI\AppData\Local\Doubao\User Data\sandbox_runtime\bases\443d029cf52a32ab98529bf54f395ce1\python\python.exe
+桩服务 : http://127.0.0.1:8791/v1/chat/completions（回放 _model_out 中已存回答）
+==============================================================
+
+【情形 1】正常往返：桩服务在线，两轮均走 --provider api
+  [PASS] 桩服务启动  端口 8791 可连接
+    [nl2sql] round=1 template=v1 sha=8d35e0ac7852b29e questions=14 prompt_chars=2306
+    [nl2sql] 完成：14/14 条 SQL 已写入 C:\Users\HUAWEI\AppData\Local\Temp\nl2sql_api_check\round1
+  [PASS] 第一轮 api 通道退出码为 0  exit=0
+  [PASS] 第一轮落盘 14 份 SQL  14/14
+    [nl2sql] round=2 template=v2 sha=38e4acdad26ae7fe questions=14 prompt_chars=4813
+    [nl2sql] 完成：14/14 条 SQL 已写入 C:\Users\HUAWEI\AppData\Local\Temp\nl2sql_api_check\round2
+  [PASS] 第二轮 api 通道退出码为 0  exit=0
+  [PASS] 第二轮落盘 14 份 SQL  14/14
+  [PASS] api 通道 SQL 与 cache 通道逐字一致  28/28 相同
+  [PASS] 桩服务收到 2 次真实 HTTP 请求  2 条
+  [PASS] 每个请求都带 Bearer 鉴权头  2/2
+  [PASS] 请求体包含全部 14 个题号  qid_count=14
+    请求日志首条：{"ts": "2026-12-17T19:10:02+08:00", "path": "/v1/chat/completions", "model": "mock-replay-round1", "prompt_chars": 2306, "qid_count": 14, "auth_bearer_present": true, "forced_status": ""}
+
+【情形 2】服务不可达：停掉桩服务后再调 api 通道
+    [nl2sql] round=1 template=v1 sha=8d35e0ac7852b29e questions=14 prompt_chars=2306
+    [nl2sql] 调用失败：无法连接 http://127.0.0.1:8791/v1（[WinError 10061] 由于目标计算机积极拒绝，无法连接。）
+    [nl2sql] 退出码 4；不写入任何 SQL 文件，证据目录保持干净
+  [PASS] 连接失败退出码为 4  exit=4
+  [PASS] 连接失败时不落盘任何 SQL  0 个文件
+
+【情形 3】服务返回 500：桩服务在错误模式下重启
+    [nl2sql] round=1 template=v1 sha=8d35e0ac7852b29e questions=14 prompt_chars=2306
+    [nl2sql] 调用失败：HTTP 500 Internal Server Error | 响应体：{"error": {"message": "mock 强制返回 500"}}
+    [nl2sql] 退出码 4；不写入任何 SQL 文件，证据目录保持干净
+  [PASS] HTTP 500 退出码为 4  exit=4
+  [PASS] HTTP 500 时不落盘任何 SQL  0 个文件
+
+【情形 4】未设密钥时的兜底提示
+    [nl2sql] round=1 template=v1 sha=8d35e0ac7852b29e questions=14 prompt_chars=2306
+    [nl2sql] 未提供 NL2SQL_API_KEY，api 通道不可用
+  [PASS] 缺密钥退出码为 2  exit=2
+
+--------------------------------------------------------------
+合计：PASS 14 项，FAIL 0 项
+运行日志：C:\Users\HUAWEI\AppData\Local\Temp\nl2sql_api_check\mock_requests.jsonl
+    {"ts": "2026-12-17T19:10:02+08:00", "path": "/v1/chat/completions", "model": "mock-replay-round1", "prompt_chars": 2306, "qid_count": 14, "auth_bearer_present": true, "forced_status": ""}
+    {"ts": "2026-12-17T19:10:04+08:00", "path": "/v1/chat/completions", "model": "mock-replay-round2", "prompt_chars": 4813, "qid_count": 14, "auth_bearer_present": true, "forced_status": ""}
+    {"ts": "2026-12-17T19:10:08+08:00", "path": "/v1/chat/completions", "model": "mock-replay-round1", "prompt_chars": 2306, "qid_count": 14, "auth_bearer_present": true, "forced_status": "500"}
+结论：api 通道链路（请求构造 → HTTP 往返 → 响应解析 → QNN 切分 → 落盘 → 记账）全部通过
+--------------------------------------------------------------

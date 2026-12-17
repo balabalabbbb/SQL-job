@@ -32,7 +32,15 @@
     "temperature": 0.2,
     "max_tokens": 4096,
     "timeout": 120,
-    "note": "api 通道为可选复用通道：把 base_url/model 填成本组可用的大模型服务，并设置环境变量 NL2SQL_API_KEY，即可用同一份 prompt 原样复跑，脚本逻辑与 cache 通道完全一致。本次实验环境没有可用的外部 API 凭据，故两轮均走 cache（人工回填）通道。"
+    "note": "api 通道为可选复用通道：把 base_url/model 填成本组可用的大模型服务，并设置环境变量 NL2SQL_API_KEY，即可用同一份 prompt 原样复跑，脚本逻辑与 cache 通道完全一致。正式交付的两轮 SQL 走 cache（人工回填）通道，因为本机没有外部 API 凭据；api 通道本身已用本地 OpenAI 兼容桩服务（mock_chat_server.py + test_api_channel.ps1）实测：两轮各 14/14 落盘、与 cache 通道 28/28 逐字一致，另测服务不可达 / HTTP 500 / 缺密钥三条失败路径，14 项断言全 PASS，记录见 06_结果与分析/api通道验证记录.txt。"
+  },
+  "api_check": {
+    "date": "2026-12-17",
+    "mock": "03_调用脚本/mock_chat_server.py（只监听 127.0.0.1:8791，回放 _model_out 中已存回答）",
+    "runner": "03_调用脚本/test_api_channel.ps1",
+    "command": "powershell -NoProfile -File test_api_channel.ps1",
+    "result": "PASS 14 / FAIL 0",
+    "evidence": ["06_结果与分析/api通道验证记录.txt", "截图/图9_api通道验证.png", "截图/图10_api通道验证汇总.png"]
   },
   "outputs": {
     "sql": ["04_首轮SQL/round1_qNN.sql", "05_第二轮SQL/round2_qNN.sql"],

@@ -10,6 +10,7 @@ param(
     [string]$Title = "截图",
     [int]$ZoomOut = 0,
     [switch]$ScrollTop,
+    [switch]$ScrollEnd,
     [int]$TimeoutSec = 300,
     [int]$SettleMs = 1200
 )
@@ -67,6 +68,11 @@ Start-Sleep -Milliseconds 600
 if ($ScrollTop) {
     [WinCap5]::SetForegroundWindow($h) | Out-Null
     [System.Windows.Forms.SendKeys]::SendWait("^{HOME}")
+    Start-Sleep -Milliseconds 500
+}
+if ($ScrollEnd) {
+    [WinCap5]::SetForegroundWindow($h) | Out-Null
+    [System.Windows.Forms.SendKeys]::SendWait("^{END}")
     Start-Sleep -Milliseconds 500
 }
 Start-Sleep -Milliseconds $SettleMs
