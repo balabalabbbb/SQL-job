@@ -1,0 +1,242 @@
+=== orders.status ===
+order_status|c
+------------|-
+已支付|9
+已退款|1
+=== orders.pay ===
+payment_method|c
+--------------|-
+微信|4
+现金|3
+支付宝|3
+=== orders.time ===
+mn|mx|c|sum_amt
+--|--|-|-------
+2026-09-10 08:15:22.000|2026-09-15 15:55:10.000|10|170.00
+=== member.level ===
+member_level|member_status|c
+------------|-------------|-
+银卡|冻结|1
+金卡|正常|1
+普通|正常|2
+银卡|正常|1
+=== product.status/cat ===
+category_name|status|c
+-------------|------|-
+日用品|在售|1
+食品|在售|3
+文具|缺货|1
+文具|在售|1
+饮料|下架|1
+饮料|在售|3
+=== product.unit ===
+unit|c
+----|-
+包|1
+袋|1
+个|1
+罐|1
+盒|2
+瓶|2
+桶|1
+支|1
+=== inventory range ===
+mn|mx|av|low_cnt
+--|--|--|-------
+0|120|38|2
+=== employee ===
+employee_id|employee_name|position|employee_status|hire_date
+-----------|-------------|--------|---------------|---------
+1|赵店长|店长|在职|2024-09-01
+2|钱店员|店员|在职|2025-03-15
+3|孙店员|店员|休假|2026-06-01
+=== category ===
+category_id|category_name|description|sort_order
+-----------|-------------|-----------|----------
+1|日用品|NULL|0
+2|食品|NULL|0
+3|文具|NULL|0
+4|饮料|NULL|0
+=== hierarchy ===
+cat_id|cat_name|parent_id
+------|--------|---------
+1|全部商品|NULL
+2|食品|1
+3|日用品|1
+4|饮料|2
+5|休闲零食|2
+6|文具|1
+7|书写工具|6
+=== orders sample ===
+order_id|order_time|total_amount|payment_method|order_status|member_id|cashier_id|discount_rate|discount_amount
+--------|----------|------------|--------------|------------|---------|----------|-------------|---------------
+ORD202609100001|2026-09-10 08:15:22.000|7.00|微信|已支付|M0004|2|1.000|.00
+ORD202609100002|2026-09-10 12:15:00.000|12.50|现金|已支付|NULL|2|1.000|.00
+ORD202609120001|2026-09-12 17:45:33.000|20.00|支付宝|已支付|M0005|2|1.000|.00
+ORD202609140001|2026-09-14 19:20:10.000|45.50|微信|已支付|M0003|1|1.000|.00
+ORD202609150001|2026-09-15 08:30:15.000|9.00|微信|已支付|M0001|2|1.000|.00
+ORD202609150002|2026-09-15 09:15:42.000|12.50|现金|已支付|NULL|2|1.000|.00
+ORD202609150003|2026-09-15 10:05:33.000|18.50|支付宝|已退款|M0002|1|1.000|.00
+ORD202609150004|2026-09-15 11:20:45.000|6.00|微信|已支付|NULL|2|1.000|.00
+ORD202609150005|2026-09-15 13:40:20.000|16.00|现金|已支付|M0001|2|1.000|.00
+ORD202609150006|2026-09-15 15:55:10.000|23.00|支付宝|已支付|M0003|1|1.000|.00
+=== product sample ===
+product_id|product_name|category_id|sale_price|purchase_price|unit|supplier|production_date|shelf_life_days|status
+----------|------------|-----------|----------|--------------|----|--------|---------------|---------------|------
+P0001|伊利纯牛奶250ml|4|3.50|2.20|盒|伊利乳业|2026-08-15|180|在售
+P0002|康师傅红烧牛肉面|2|4.50|2.80|桶|康师傅|2026-07-20|180|在售
+P0003|晨光中性笔0.5mm|3|2.00|.80|支|晨光文具|NULL|NULL|在售
+P0004|农夫山泉550ml|4|2.00|1.00|瓶|农夫山泉|2026-06-10|365|在售
+P0005|乐事薯片原味70g|2|6.50|3.50|袋|百事食品|2026-08-01|90|在售
+P0006|心相印抽纸100抽|1|5.00|2.50|包|恒安集团|NULL|NULL|在售
+P0007|可口可乐330ml|4|3.00|1.50|罐|可口可乐|2026-05-20|365|在售
+P0008|奥利奥饼干原味116g|2|8.00|4.50|盒|亿滋食品|2026-07-15|270|在售
+P0009|得力订书机|3|15.00|8.00|个|得力文具|NULL|NULL|缺货
+P0010|统一冰红茶500ml|4|3.50|1.80|瓶|统一企业|2026-08-20|365|下架
+=== order_item sample ===
+item_id|order_id|product_id|quantity|unit_price|subtotal
+-------|--------|----------|--------|----------|--------
+1|ORD202609100001|P0001|2|3.50|7.00
+2|ORD202609100002|P0002|2|4.50|9.00
+3|ORD202609100002|P0004|1|2.00|2.00
+4|ORD202609120001|P0005|2|6.50|13.00
+5|ORD202609120001|P0007|2|3.00|6.00
+6|ORD202609140001|P0001|5|3.50|17.50
+7|ORD202609140001|P0008|2|8.00|16.00
+8|ORD202609140001|P0006|1|5.00|5.00
+9|ORD202609150001|P0001|2|3.50|7.00
+10|ORD202609150001|P0003|1|2.00|2.00
+=== member sample ===
+member_id|member_name|register_time|points_balance|member_level|total_spent|last_purchase_time|member_status
+---------|-----------|-------------|--------------|------------|-----------|------------------|-------------
+M0001|张三|2026-03-10 14:20:00.000|350|银卡|350.00|2026-09-15 08:30:15.000|正常
+M0002|李四|2026-06-05 10:15:00.000|120|普通|120.00|2026-09-15 10:05:33.000|正常
+M0003|王五|2026-01-20 16:45:00.000|1280|金卡|1280.00|2026-09-14 19:20:00.000|正常
+M0004|赵六|2026-07-22 09:30:00.000|80|普通|80.00|2026-09-10 12:15:00.000|正常
+M0005|钱七|2026-04-18 11:00:00.000|560|银卡|560.00|2026-09-12 17:45:00.000|冻结
+=== inventory sample ===
+inventory_id|product_id|quantity|shelf_location|min_threshold|last_updated_by
+------------|----------|--------|--------------|-------------|---------------
+1|P0001|43|A-02|20|2
+2|P0002|35|B-01|15|2
+3|P0003|120|C-03|30|1
+4|P0004|60|A-01|25|2
+5|P0005|15|B-02|10|2
+6|P0006|25|D-01|10|1
+7|P0007|72|A-03|30|2
+8|P0008|15|B-03|10|2
+9|P0009|0|C-01|5|1
+10|P0010|0|A-04|15|1
+=== adjust sample ===
+adjustment_id|product_id|adjust_quantity|quantity_before|quantity_after|reason|operator_id|adjust_time
+-------------|----------|---------------|---------------|--------------|------|-----------|-----------
+26|P0005|10|8|18|补货入库|1|2026-11-25 13:28:12.067
+27|P0005|-3|18|15|销售出库|2|2026-11-25 13:28:12.067
+=== log count ===
+operation_type|c
+--------------|-
+UPDATE|23
+=== views cols ===
+name|col|tp
+----|---|--
+v_category_sales|category|varchar
+v_category_sales|product_count|int
+v_category_sales|order_count|int
+v_category_sales|total_quantity|int
+v_category_sales|total_sales|decimal
+v_category_sales|avg_unit_price|decimal
+v_category_sales|sales_percentage|decimal
+v_daily_sales|sale_date|date
+v_daily_sales|order_count|int
+v_daily_sales|total_sales|decimal
+v_daily_sales|avg_order_value|decimal
+v_daily_sales|min_order_value|decimal
+v_daily_sales|max_order_value|decimal
+v_daily_sales|member_order_count|int
+v_daily_sales|guest_order_count|int
+v_employee_performance|employee_id|int
+v_employee_performance|employee_name|varchar
+v_employee_performance|position|varchar
+v_employee_performance|employee_status|varchar
+v_employee_performance|hire_date|date
+v_employee_performance|order_count|int
+v_employee_performance|total_sales|decimal
+v_employee_performance|avg_order_value|decimal
+v_employee_performance|served_members|int
+v_employee_performance|first_order_time|datetime
+v_employee_performance|last_order_time|datetime
+v_inventory_status|product_id|varchar
+v_inventory_status|product_name|varchar
+v_inventory_status|category|varchar
+v_inventory_status|sale_price|decimal
+v_inventory_status|inventory_id|int
+v_inventory_status|quantity|int
+v_inventory_status|min_threshold|int
+v_inventory_status|shelf_location|varchar
+v_inventory_status|last_updated|datetime
+v_inventory_status|last_updated_by|varchar
+v_inventory_status|inventory_status|varchar
+v_inventory_status|shortage_qty|int
+v_inventory_status|inventory_cost_value|decimal
+v_inventory_status|inventory_retail_value|decimal
+v_member_sales|member_id|varchar
+v_member_sales|member_name|varchar
+v_member_sales|phone|varchar
+v_member_sales|member_level|varchar
+v_member_sales|points_balance|int
+v_member_sales|total_spent_recorded|decimal
+v_member_sales|member_status|varchar
+v_member_sales|register_time|datetime
+v_member_sales|order_count|int
+v_member_sales|total_spent_calculated|decimal
+v_member_sales|avg_order_amount|decimal
+v_member_sales|last_purchase_time|datetime
+v_member_sales|days_since_last_purchase|int
+v_order_detail|order_id|varchar
+v_order_detail|order_time|datetime
+v_order_detail|order_total|decimal
+v_order_detail|payment_method|varchar
+v_order_detail|order_status|varchar
+v_order_detail|order_remark|varchar
+v_order_detail|member_id|varchar
+v_order_detail|member_name|varchar
+v_order_detail|member_level|varchar
+v_order_detail|cashier_id|int
+v_order_detail|cashier_name|varchar
+v_order_detail|item_id|int
+v_order_detail|product_id|varchar
+v_order_detail|product_name|varchar
+v_order_detail|product_category|varchar
+v_order_detail|quantity|int
+v_order_detail|unit_price|decimal
+v_order_detail|subtotal|decimal
+v_product_sales|product_id|varchar
+v_product_sales|product_name|varchar
+v_product_sales|category|varchar
+v_product_sales|sale_price|decimal
+v_product_sales|purchase_price|decimal
+v_product_sales|product_status|varchar
+v_product_sales|order_count|int
+v_product_sales|total_quantity|int
+v_product_sales|total_amount|decimal
+v_product_sales|gross_profit|decimal
+=== table rowcnt all ===
+name|r
+----|-
+baseline_inventory|10
+baseline_order_detail|20
+baseline_order_summary|1
+baseline_product_sales|10
+category|4
+category_hierarchy|7
+employee|3
+inventory|10
+inventory_adjustment|2
+inventory_change_log|23
+member|5
+migration_baseline|6
+order_item|20
+orders|10
+product|10
+product_bak_v01|10
+restock_order|0
