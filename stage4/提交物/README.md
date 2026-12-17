@@ -102,66 +102,81 @@ SQL-job/
 
 ## 五、脚本执行顺序（从零到闭环）
 
-> 所有命令在仓库根目录执行；`$sqlcmd` 指上表的 `SQLCMD.EXE` 路径。这里只列"能跑起来"的顺序，两条重点线每一步的预期结果、常见坑和只读回放方式见第六节。
+> 下面的命令都在**本 README 所在目录**执行：仓库里是 `stage4\提交物\`，压缩包里就是包根，路径不用改。先定义这几个变量，后面照抄即可。
+
+```powershell
+$sqlcmd = "C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\SQLCMD.EXE"
+$CODE   = "代码"                    # 对象脚本与并发实验；脚本原件在仓库 stage3\week10-13
+$NL     = "自然语言查询结果"          # 第 14 周；仓库 stage4\week14
+$ML     = "预测销量代码"              # 第 15—16 周；仓库 stage4\week15 + week16
+$LOOP   = "代码\补货事务_预测驱动"     # 第 17 周；仓库 stage4\week17
+```
 
 **A. 业务库与数据库对象（第 10—13 周）**
 
 ```powershell
-# A1 建对象（按周次顺序，脚本内部幂等或带 DROP）
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage3\week10\00_schema_change.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage3\week10\procedure.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage3\week10\function.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage3\week11\trigger.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage3\week11\window_query.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage3\week12\00_setup.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage3\week12\recursive_query.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage3\week12\order_transaction.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage3\week12\restock_transaction.sql"
+# A1 建对象（脚本幂等或带 DROP，重复执行安全）
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$CODE\前置与测试脚本\00_schema_change.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$CODE\procedure.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$CODE\function.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$CODE\trigger.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$CODE\window_query.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$CODE\前置与测试脚本\00_setup.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$CODE\recursive_query.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$CODE\order_transaction.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$CODE\restock_transaction.sql"
 
-# A2 验证（各周 test_*.sql 自带断言与预期输出）
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage3\week10\test_procedure.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage3\week10\test_function.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage3\week11\test_trigger_window.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage3\week12\test_week12.sql"
+# A2 验证（脚本自带断言与预期输出；出现 FAIL 才是问题）
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$CODE\test_procedure.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$CODE\test_function.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$CODE\前置与测试脚本\test_trigger_window.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$CODE\前置与测试脚本\test_week12.sql"
 
-# A3 并发实验（需 PowerShell，内部会开两个 sqlcmd 会话）
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage3\week13\00_init.sql"
-powershell -File "stage3\week13\exp1_lock_wait.ps1"
-powershell -File "stage3\week13\exp4_deadlock.ps1"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage3\week13\99_cleanup.sql"
+# A3 并发实验（内部开两个 sqlcmd 会话；必须先 init、跑完 cleanup 复位库存）
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$CODE\并发实验SQL\00_init.sql"
+powershell -File "$CODE\exp1_lock_wait.ps1"
+powershell -File "$CODE\exp2_dirty_read.ps1"
+powershell -File "$CODE\exp3_repeatable_read.ps1"
+powershell -File "$CODE\exp4_deadlock.ps1"
+powershell -File "$CODE\exp5_regression.ps1"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$CODE\并发实验SQL\99_cleanup.sql"
 ```
 
-**B. 分析线（第 14—17 周）**
+**B. 分析线（第 14—17 周，当前数据版本 v2）**
 
 ```powershell
-# B1 第 14 周：模式上下文 → 问题与提示 → 两轮 SQL
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\week14\01_模式上下文\schema_dump.sql" -o "stage4\week14\01_模式上下文\schema_dump.txt"
-python "stage4\week14\03_调用脚本\nl2sql.py" --round 1     # 渲染 prompt、解析回答、落盘 SQL
-python "stage4\week14\06_结果与分析\run_sql_round.py" 1   # 真跑首轮 SQL（参数是轮次，位置参数）
-# 二轮同法：--round 2
+# B1 第 14 周：模式上下文 → 两轮 SQL（只读，不改任何数据）
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -W -s "|" -i "$NL\01_模式上下文\schema_dump.sql" -o "$NL\01_模式上下文\schema_dump.txt"
+python "$NL\03_调用脚本\nl2sql.py" --round 1 --provider cache --template v1
+python "$NL\03_调用脚本\run_sql_round.py" 1
+python "$NL\03_调用脚本\nl2sql.py" --round 2 --provider cache --template v2
+python "$NL\03_调用脚本\run_sql_round.py" 2
 
-# B2 第 15 周：建分析库、生成合成业务数据、构造特征数据集
-& $sqlcmd -S localhost\SQLEXPRESS -E -d master -f 65001 -i "stage4\week15\01_建库与数据生成\01_schema_retail_ml.sql"
-python "stage4\week15\01_建库与数据生成\02_gen_synthetic_orders.py"     # 生成 02_load_data.sql
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "stage4\week15\01_建库与数据生成\02_load_data.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "stage4\week15\02_特征数据集\feature_dataset.sql"
-python "stage4\week15\02_特征数据集\export_dataset.py"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "stage4\week15\05_质量检查\quality_check.sql"
+# B2 第 15 周：建分析库 → 生成合成业务数据 → 灌数 → 特征集 → 导出 → 质量检查（v2）
+& $sqlcmd -S localhost\SQLEXPRESS -E -d master -f 65001 -i "$ML\数据集\01_schema_retail_ml.sql"
+python "$ML\数据集\02_gen_synthetic_orders.py"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "$ML\01_建表\02_load_data_v2.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "$ML\数据集\feature_dataset_v2.sql"
+python "$ML\数据集\export_dataset.py"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "$ML\数据集\quality_check_v2.sql"
 
-# B3 第 16 周：建预测表、训练与预测、写回、检查
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "stage4\week16\01_建表\prediction_schema.sql"
-python "stage4\week16\02_脚本\train_predict.py"
-python "stage4\week16\02_脚本\check_prediction.py"
+# B3 第 16 周：建预测表 → 训练与写回 → 预测侧自检
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "$ML\01_建表\prediction_schema.sql"
+python "$ML\02_脚本\train_predict.py"
+python "$ML\02_脚本\check_prediction.py"
 
-# B4 第 17 周：补货闭环（脚本在 代码\补货事务_预测驱动\，仓库原文在 stage4\week17\）
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\提交物\代码\补货事务_预测驱动\01_建表\01_loop_schema.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\提交物\代码\补货事务_预测驱动\02_脚本\02_restock_from_prediction.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\提交物\代码\补货事务_预测驱动\03_执行\00_重置演示环境.sql"
-& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\提交物\代码\补货事务_预测驱动\03_执行\test_loop.sql"
-python "stage4\提交物\代码\补货事务_预测驱动\02_脚本\check_restock_loop.py"
+# B4 第 17 周：补货闭环（重置 → 四场景 → 20 项检查）
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$LOOP\01_建表\01_loop_schema.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$LOOP\02_脚本\02_restock_from_prediction.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$LOOP\03_执行\00_重置演示环境.sql"
+& $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$LOOP\03_执行\test_loop.sql"
+python "$LOOP\02_脚本\check_restock_loop.py"
 ```
 
-> **第 17 周的补货脚本已收进本包 `代码/补货事务_预测驱动/`**（建表、存储过程、重置、四场景、20 项检查、并发压测、计划任务注册），所以 B4 与 6.2 第 6 步在包里可以直接跑。跑出来的对照文件不打包，仓库里对应的存档在 `stage4/week17/03_结果/`（`检查结果.txt` 20 项、`并发压测记录.txt` 8 项、`每日调度验证.txt` V0—V5、`回放_三条流程.txt`）；报告图 6-6 ~ 6-10、6-14、8-1 ~ 8-3 已收进 `阶段报告_图/`，不开库也能看。
+两点必须知道：
+
+- **本包默认走 v2**（数据到 2026-12-17、特征集 980 行、预测日 2026-12-18）。想复现第 15 周交付时的 v1 口径（900 行、预测日 2026-12-10），把 B2 的 `02_load_data_v2.sql` 换成仓库 `stage4\week15\01_建库与数据生成\02_load_data.sql`、`feature_dataset_v2.sql` 换成 `feature_dataset.sql`，对应结果在 `预测销量代码\03_结果\快照_v1\`。
+- 第 17 周的补货脚本已收进本包 `代码\补货事务_预测驱动\`，所以 B4 可以直接跑；跑出来的对照文件不打包，仓库存档在 `stage4/week17/03_结果/`（`检查结果.txt` 20 项、`并发压测记录.txt` 8 项、`每日调度验证.txt` V0—V5、`回放_三条流程.txt`）。报告图 6-6 ~ 6-10、6-14、8-1 ~ 8-3 已收进 `阶段报告_图/`，不开库也能看。
 
 ## 六、两类流程的完整复现
 
@@ -202,46 +217,46 @@ stage4/week15/                                     stage4/week16/
 
 ### 6.1 流程一：一条自然语言问题 → 一条可信 SQL（第 14 周）
 
-完整步骤。先定位第 14 周目录，仓库里是 `stage4\week14`，若你在用本压缩包则改成 `自然语言查询结果`（两者内容一致，脚本能自动识别编号目录）：
+完整步骤。第 14 周目录在本包里叫 `自然语言查询结果`，仓库里叫 `stage4\week14`，两者内容一致（脚本按编号目录定位，不依赖父目录名）：
 
 ```powershell
-$W14    = "stage4\week14"          # 包内：$W14 = "$PWD\自然语言查询结果"
+$NL     = "自然语言查询结果"          # 仓库里改成 $NL = "stage4\week14"
 $sqlcmd = "C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\SQLCMD.EXE"
 ```
 
 1. **导出模式上下文**（可复跑，输出与仓库内文件一致）
    ```powershell
    & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -W -s "|" `
-       -i "$W14\01_模式上下文\schema_dump.sql" -o "schema_dump.txt"
+       -i "$NL\01_模式上下文\schema_dump.sql" -o "schema_dump.txt"
    ```
    v1.0 业务库是 7 张表、12 条外键、28 条 CHECK（第 14 周时点；第 17 周新增补货表后为 **13 条外键、33 条 CHECK**，模式上下文文件保留的是第 14 周快照）。整理成 `01_模式上下文/schema_context.md`，另附 `data_profile.txt` 记录行数与取值分布。登录账号、密码列不进提示词。
 2. **确认问题清单**：`02_问题与提示模板/questions.md`（与 `questions.json` 一一对应）14 个问题，覆盖统计、排行、分组、时间窗、对账、库存预警等类型。
 3. **渲染初版 prompt**（不调模型，只看拼出来的东西对不对）
    ```powershell
-   python "$W14\03_调用脚本\nl2sql.py" --round 1 --template v1 --dry-run
+   python "$NL\03_调用脚本\nl2sql.py" --round 1 --template v1 --dry-run
    ```
    渲染结果落在 `03_调用脚本/rendered_prompts/`，题目与上下文、输出格式要求都在里面。
 4. **取模型回答并落盘 SQL**。两种通道，任选其一：
    ```powershell
    # 通道 a：有 OpenAI 兼容接口
-   python "$W14\03_调用脚本\nl2sql.py" --round 1 --template v1 --provider api --model <模型名>
+   python "$NL\03_调用脚本\nl2sql.py" --round 1 --template v1 --provider api --model <模型名>
    # 通道 b：本机无 API 凭据（本项目实际使用的方式）——把同一份 prompt 投给任意对话式模型，
    #        回答原样存进 _model_out/round1/qNN.txt，再让脚本按同一逻辑解析
-   python "$W14\03_调用脚本\nl2sql.py" --round 1 --template v1 --provider cache
+   python "$NL\03_调用脚本\nl2sql.py" --round 1 --template v1 --provider cache
    # 只想校验"重跑能不能复现"，加 --out-dir 写到别处，别覆盖第 14 周证据文件
-   python "$W14\03_调用脚本\nl2sql.py" --round 1 --template v1 --provider cache --out-dir "$W14\_replay"
+   python "$NL\03_调用脚本\nl2sql.py" --round 1 --template v1 --provider cache --out-dir "$NL\_replay"
    ```
    两条通道产出的 prompt 与解析逻辑完全相同，`run_log.jsonl` 记录模板版本、模板指纹、SQL 指纹，可事后核对"这批 SQL 是不是这个模板生成的"。注意：文件头带生成时间戳，重跑后正文不变、时间会变，比对时忽略 `--` 开头的注释行。
 5. **真跑首轮 SQL**（不复用任何缓存结果）
    ```powershell
-   python "$W14\03_调用脚本\run_sql_round.py" 1
+   python "$NL\03_调用脚本\run_sql_round.py" 1
    ```
    产出 `06_结果与分析/执行结果_round1.txt`。**预期：14 条全部可执行，逐题人工核对后仅 6 条正确（42.9%）**。若该文件已存在，脚本会**自动另存为 `执行结果_round1_重跑.txt`** 而不覆盖证据（加 `--overwrite` 才覆盖）——因为第 17 周补货改了库存，今天重跑的 Q01 行数会从 2 变成 1。
 6. **逐题核对并归纳错误**：`06_结果与分析/核对基准.sql` 是独立写的"标准答案"SQL，与模型 SQL 结果逐格比对；8 条错题归为四类——状态口径（把已退款算进销量）、日期边界（`BETWEEN` 与 `>=` 混用）、空值补 0、连接丢行（`INNER JOIN` 掉了无销量商品）。明细见 `06_结果与分析/人工核对记录.md`。
 7. **改模板成 v2，第二轮重跑**：四类错误逐条写成显式约束（"已退款不计入""日期用左闭右开""用 LEFT JOIN + ISNULL 补 0"），其余不变。
    ```powershell
-   python "$W14\03_调用脚本\nl2sql.py" --round 2 --template v2 --provider cache
-   python "$W14\03_调用脚本\run_sql_round.py" 2
+   python "$NL\03_调用脚本\nl2sql.py" --round 2 --template v2 --provider cache
+   python "$NL\03_调用脚本\run_sql_round.py" 2
    ```
    **预期：14/14 正确，且首轮已对的 6 题没有回归**。两轮对比与 8 条修正前后的 SQL 见 `06_结果与分析/分析报告.md`。
 8. **只读复现校验**（不改动任何证据文件）
@@ -252,45 +267,53 @@ $sqlcmd = "C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\
 
 ### 6.2 流程二：数据集 → 训练预测 → 补货（第 15—17 周）
 
-1. **建分析库与合成数据**
+路径变量同第五节（`$ML`、`$LOOP`、`$sqlcmd`）。下面每一步的预期值是**当前 v2 数据实测**的，v1 的历史值附在每步后面作对照。
+
+1. **建分析库并生成合成业务数据**
    ```powershell
-   & $sqlcmd -S localhost\SQLEXPRESS -E -d master -f 65001 -i "stage4\week15\01_建库与数据生成\01_schema_retail_ml.sql"
-   python "stage4\week15\01_建库与数据生成\02_gen_synthetic_orders.py"
-   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "stage4\week15\01_建库与数据生成\02_load_data.sql"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d master -f 65001 -i "$ML\数据集\01_schema_retail_ml.sql"
+   python "$ML\数据集\02_gen_synthetic_orders.py"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "$ML\01_建表\02_load_data_v2.sql"
    ```
-   **预期：`dim_product` 10、`dim_calendar` 396、`fact_order` 1933、`fact_order_item` 3816、`fact_inventory_snapshot` 900**。日期 2026-09-11~12-09 连续 90 天，含国庆、中秋的销量抬升与工作日/周末差异。
+   **预期 v2：`dim_product` 10、`dim_calendar` 396、`fact_order` 2120、`fact_order_item` 4205、`fact_inventory_snapshot` 980。** 日期窗口 2026-09-11~12-17 连续 98 天，含国庆、中秋的销量抬升与工作日/周末差异。（v1：1933 / 3816 / 900，窗口到 12-09。）
+
 2. **构造宽表数据集并导出**
    ```powershell
-   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "stage4\week15\02_特征数据集\feature_dataset.sql"
-   python "stage4\week15\02_特征数据集\export_dataset.py"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "$ML\数据集\feature_dataset_v2.sql"
+   python "$ML\数据集\export_dataset.py"
    ```
-   **预期：900 行 × 22 列（10 商品 × 90 天，59 行无销量补 0，合计 5005 件）；`train.csv` 760 行（09-11~11-25）、`test.csv` 140 行（11-26~12-09）**，按 `split_flag` 切分，不随机打乱。
+   **预期 v2：980 行 × 22 列（10 商品 × 98 天，无销量日已补 0，全期合计 5504 件）；`train.csv` 840 行（09-11~12-03）、`test.csv` 140 行（12-04~12-17）**，按 `split_flag` 切分，不随机打乱。（v1：900 行 / 760 / 140 / 5005 件。）
+
 3. **数据集质量检查**
    ```powershell
-   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "stage4\week15\05_质量检查\quality_check.sql"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "$ML\数据集\quality_check_v2.sql"
    ```
-   **预期：16 项断言全部通过**，含"测试集最早日期晚于训练集最晚日期，违规行数 0"。
+   **预期：16 项断言全部 PASS**（脚本内日期已按 v2 写死 12-17 / 训练截止 12-03；末列出现 FAIL 才是不通过）。检查项含"测试集最早日期晚于训练集最晚日期""lag/ma7 可复算""周末标记与星期几一致"。
+
 4. **建预测表并训练、预测、写回**
    ```powershell
-   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "stage4\week16\01_建表\prediction_schema.sql"
-   python "stage4\week16\02_脚本\train_predict.py"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "$ML\01_建表\prediction_schema.sql"
+   python "$ML\02_脚本\train_predict.py"
    ```
-   **预期（v2 数据）：测试集平均 MAE 1.17（基线 lag1 3.12、ma7 2.25），10/10 商品优于双基线；写回 1 条 `prediction_run`（状态成功）+ 10 条 `prediction_result`（`predict_date=2026-12-18`、`train_end=2026-12-03`、`data_version` 带 980 行与 sha256）**。v1（900 行）当年的对应数字是 MAE 1.05、8/10、预测 12-10，作为第 15 周快照保留在 `03_结果` 根目录。只想算不写库加 `--no-write`。注意"训练集 76 天"与"每商品 69 行拟合样本"不矛盾：lag7、ma7 需要前 7 天历史，前 7 天只做热身不参与拟合。
+   **预期：测试集平均 MAE 1.17（基线 lag1 3.12、ma7 2.25），10/10 商品优于双基线；写回 1 条 `prediction_run`（状态成功）+ 10 条 `prediction_result`（`predict_date=2026-12-18`、`train_end=2026-12-03`、`data_version` 带 980 行与文件 sha256）**。只想算不写库加 `--no-write`。注意"训练段 84 天、每商品 77 行参与拟合"与"84 天"不矛盾：lag7、ma7 需要前 7 天热身，热身期不计入拟合样本。
+
 5. **预测侧自检**
    ```powershell
-   python "stage4\week16\02_脚本\check_prediction.py"
+   python "$ML\02_脚本\check_prediction.py"
    ```
-   **预期：21 项 PASS**（含"预测值非负""pred_qty_int 与 pred_qty 的取整关系一致""训练截止日早于预测日"）。
-6. **补货闭环**（脚本在 `代码/补货事务_预测驱动/`，逐条说明见仓库 `stage4/week17/04_文档/README.md`）
+   **预期：21 项 PASS**（含"预测值非负""`pred_qty_int` 与 `pred_qty` 的取整关系一致""训练截止日早于预测日""本次运行的数据版本可比对"）。
+
+6. **补货闭环**（脚本在 `$LOOP`，逐条说明见仓库 `stage4/week17/04_文档/README.md`）
    ```powershell
-   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\提交物\代码\补货事务_预测驱动\01_建表\01_loop_schema.sql"
-   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\提交物\代码\补货事务_预测驱动\02_脚本\02_restock_from_prediction.sql"
-   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\提交物\代码\补货事务_预测驱动\03_执行\00_重置演示环境.sql"
-   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\提交物\代码\补货事务_预测驱动\03_执行\test_loop.sql"
-   python "stage4\提交物\代码\补货事务_预测驱动\02_脚本\check_restock_loop.py"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$LOOP\01_建表\01_loop_schema.sql"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$LOOP\02_脚本\02_restock_from_prediction.sql"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$LOOP\03_执行\00_重置演示环境.sql"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "$LOOP\03_执行\test_loop.sql"
+   python "$LOOP\02_脚本\check_restock_loop.py"
    ```
-   **预期：场景 0 被拒（53102，零写入）、场景 1 失败（53199，补货单 0/流水 0/失败反馈 10）、场景 2 成功（4 商品 55 件）、场景 3 成功但实入 0（命中幂等）；20 项 PASS；对账 55 = 55 = 55，库存 385 + 55 = 440**。另外两件可单独跑：`03_执行\并发压测.ps1`（双会话，X 持锁 8 秒、Y 等待 5.16 秒、双跑新增 0 张，8 项 PASS）与 `03_执行\register_daily_job.ps1`（注册计划任务→触发→三处落库→删任务，V0—V5 全 PASS）；报告图 6-14、8-1 ~ 8-3 就是这两件的截屏。
-7. **口径与取整的约定**（复现时最容易被忽略、也最容易算错的地方）：预测值是小数，补货用 `CEIL` 向上取整后与安全库存相加，再减实时库存、取非负；分析库自带的 `suggest_qty` 只作参考列 `suggest_qty_pred` 落库，不参与计算，差异写进 `reason`。
+   **预期：场景 0 被拒（53102，零写入）、场景 1 失败（53199，补货单 0 / 流水 0 / 失败反馈 10）、场景 2 成功（4 商品 55 件：P0001 +13、P0004 +24、P0005 +7、P0009 +11）、场景 3 成功但实入 0（命中幂等）；20 项 PASS；对账 55 = 55 = 55，库存 385 + 55 = 440**。另有两件可单独跑：`03_执行\并发压测.ps1`（双会话，X 持锁 8 秒、Y 等待 5.16 秒、双跑新增 0 张，8 项 PASS）与 `03_执行\register_daily_job.ps1`（注册计划任务 → 触发 → 三处落库 → 删任务，V0—V5 全 PASS）；报告图 6-14、8-1 ~ 8-3 是这两件的截屏。
+
+7. **口径与取整的约定**（最容易算错的地方）：预测值是小数，补货用 `CEIL` 向上取整后与安全库存相加，再减实时库存、取非负；分析库自带的 `suggest_qty` 只作参考列 `suggest_qty_pred` 落库，不参与计算，差异写进 `reason`。
 
 ## 七、各周文档索引
 
