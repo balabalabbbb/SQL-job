@@ -68,6 +68,15 @@ python 06_结果与分析\run_sql_round.py 2
 
 `nl2sql.py --dry-run` 只渲染 prompt 不调用，可以用来核对模板改动。
 
+### 重跑会覆盖证据吗
+
+会，但已加了保护：
+
+- `run_sql_round.py` 发现 `06_结果与分析\执行结果_roundN.txt` 已存在时，**默认另存为 `执行结果_roundN_重跑.txt`**，不覆盖第 14 周留存的结果；确需覆盖加 `--overwrite`。原因：第 17 周补货把 P0009 从 0 补到 11 件，今天重跑 Q01 会从 2 行变成 1 行，直接覆盖会让证据与当时的结论对不上。
+- `nl2sql.py` 加 `--out-dir` 可把生成的 SQL 写到别处（如 `--out-dir _replay`），避免改动 `04_首轮SQL`/`05_第二轮SQL`。文件头含生成时间戳，重跑后正文不变、时间会变，比对时忽略 `--` 开头的注释行。
+- 只想验证"当时的结果能不能复现"，用 `stage4\week17\02_脚本\replay_week14.py`：它只读，输出写到 week17 的 `03_结果\回放_第14周.txt`。
+- 三个脚本（`run_sql_round.py`、`replay_week14.py`、`show14.ps1`）的路径都由自身位置推导，搬目录也能跑，不再依赖本机绝对路径。
+
 ## 关于生成通道（需要说明）
 
 本机没有可用的外部大模型 API 密钥，两轮都走 `cache`（人工回填）通道：把脚本渲染好的 prompt 投给对话式大模型，把原始回答按题存进 `_model_out/roundN/qNN.txt`，再由脚本统一抽 SQL、落盘、记账。**提示词、解析逻辑、执行与核对全部是真的**，省掉的只是 HTTP 调用那一层；`run_config.json` 里的 `api` 段填上 `base_url` / `model` 并设置 `NL2SQL_API_KEY`，就能用同一份 prompt 原样复跑。

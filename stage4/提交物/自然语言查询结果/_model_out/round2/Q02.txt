@@ -1,0 +1,8 @@
+口径：直接按库存数量降序取前三行，库存为 0 的商品也参与排序但不影响前三位。
+```sql
+SELECT TOP (3) product_id, quantity
+FROM inventory
+ORDER BY quantity DESC, product_id;
+```
+用到表：inventory。
+关键条件：按 quantity 降序，T-SQL 用 TOP (3) 取前三行。

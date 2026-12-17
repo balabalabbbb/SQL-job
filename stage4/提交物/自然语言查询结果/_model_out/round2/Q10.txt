@@ -1,0 +1,22 @@
+口径：成交口径（order_status = '已支付'），按类别分区用 ROW_NUMBER 排名，每个类别取第一名，金额为明细口径。
+```sql
+WITH product_sales AS (
+    SELECT c.category_name,
+           p.product_name,
+           SUM(oi.subtotal) AS total_sales,
+           ROW_NUMBER() OVER (PARTITION BY c.category_name
+                              ORDER BY SUM(oi.subtotal) DESC, p.product_name) AS rn
+    FROM orders     o
+    JOIN order_item oi ON oi.order_id   = o.order_id
+    JOIN product    p  ON p.product_id  = oi.product_id
+    JOIN category   c  ON c.category_id = p.category_id
+    WHERE o.order_status = '已支付'
+    GROUP BY c.category_name, p.product_name
+)
+SELECT category_name, product_name, total_sales
+FROM product_sales
+WHERE rn = 1
+ORDER BY category_name;
+```
+用到表：orders、order_item、product、category。
+关键条件：已支付过滤，ROW_NUMBER 按类别分区排名取 rn=1。

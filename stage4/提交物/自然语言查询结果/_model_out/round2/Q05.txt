@@ -1,0 +1,16 @@
+口径：只计 order_status = '已支付' 的成交订单；销售额按明细口径 SUM(order_item.subtotal)，件数按明细数量汇总，订单数按订单去重计数。
+```sql
+SELECT c.category_name,
+       COUNT(DISTINCT o.order_id) AS order_count,
+       SUM(oi.quantity)           AS total_quantity,
+       SUM(oi.subtotal)           AS total_sales
+FROM orders     o
+JOIN order_item oi ON oi.order_id   = o.order_id
+JOIN product    p  ON p.product_id  = oi.product_id
+JOIN category   c  ON c.category_id = p.category_id
+WHERE o.order_status = '已支付'
+GROUP BY c.category_name
+ORDER BY total_sales DESC;
+```
+用到表：orders、order_item、product、category。
+关键条件：order_status = '已支付' 过滤成交单，按类别分组汇总件数与明细金额。

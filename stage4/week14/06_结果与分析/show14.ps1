@@ -3,7 +3,9 @@ $ErrorActionPreference = "SilentlyContinue"
 if ($Fig -le 0) { $Fig = [int]$env:FIG14 }
 if ($Fig -le 0) { $Fig = 1 }
 $SQLCMD = "C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\SQLCMD.EXE"
-$W14 = "C:\Users\HUAWEI\Doubao\chats\2026-11-18\new-chat-1\SQL-job\stage4\week14"
+# 由脚本自身位置推导第14周目录：本文件在 06_结果与分析/ 下，上一级即第14周
+$W14 = Split-Path -Parent $PSScriptRoot
+if (-not (Test-Path (Join-Path $W14 "04_首轮SQL"))) { $W14 = $PSScriptRoot }
 $TMP = Join-Path $env:TEMP "shots14"
 New-Item -ItemType Directory -Force -Path $TMP > $null
 

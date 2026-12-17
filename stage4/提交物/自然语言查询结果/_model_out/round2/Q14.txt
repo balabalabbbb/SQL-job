@@ -1,0 +1,28 @@
+口径：库存不足取 quantity <= min_threshold；近 30 天窗口以数据内 MAX(order_time) 为基准回推 29 天且只计已支付；以 inventory 为驱动表 LEFT JOIN 销量，没有销量的商品保留并补 0。
+```sql
+WITH base AS (
+    SELECT CAST(MAX(order_time) AS date) AS base_date FROM orders
+),
+sale_30d AS (
+    SELECT oi.product_id, SUM(oi.quantity) AS qty
+    FROM orders     o
+    JOIN order_item oi ON oi.order_id = o.order_id
+    CROSS JOIN base b
+    WHERE o.order_status = '已支付'
+      AND CAST(o.order_time AS date) BETWEEN DATEADD(day, -29, b.base_date) AND b.base_date
+    GROUP BY oi.product_id
+)
+SELECT i.product_id,
+       p.product_name,
+       i.quantity,
+       i.min_threshold - i.quantity                      AS shortage_qty,
+       ISNULL(s.qty, 0)                                  AS qty_30d,
+       (i.min_threshold - i.quantity) + ISNULL(s.qty, 0) AS suggest_qty
+FROM inventory    i
+JOIN product      p ON p.product_id = i.product_id
+LEFT JOIN sale_30d s ON s.product_id = i.product_id
+WHERE i.quantity <= i.min_threshold
+ORDER BY qty_30d DESC, i.product_id;
+```
+用到表：inventory、product、orders、order_item。
+关键条件：库存不足过滤 + 以 MAX(order_time) 为基准的近 30 天销量 LEFT JOIN 补 0。

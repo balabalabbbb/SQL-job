@@ -1,0 +1,13 @@
+口径：成交口径（order_status = '已支付'），金额用主表口径 SUM(orders.total_amount)，每张订单只计一次。
+```sql
+SELECT e.employee_name,
+       COUNT(*)            AS order_count,
+       SUM(o.total_amount) AS total_amount
+FROM orders   o
+JOIN employee e ON e.employee_id = o.cashier_id
+WHERE o.order_status = '已支付'
+GROUP BY e.employee_name
+ORDER BY total_amount DESC;
+```
+用到表：orders、employee。
+关键条件：已支付过滤，按收银员分组，金额用主表 total_amount 求和。

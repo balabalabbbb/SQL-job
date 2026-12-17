@@ -1,0 +1,9 @@
+```sql
+SELECT COUNT(DISTINCT o.member_id) AS member_count,
+       SUM(o.total_amount)         AS total_amount
+FROM orders o
+WHERE o.member_id IS NOT NULL
+  AND o.order_time >= DATEADD(day, -6, GETDATE());
+```
+用到表：orders。
+关键条件：排除散客，取最近 7 天窗口内的订单，统计会员数与金额合计。

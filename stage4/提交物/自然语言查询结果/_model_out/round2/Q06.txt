@@ -1,0 +1,14 @@
+口径：成交口径（order_status = '已支付'），按商品汇总明细小计，HAVING 过滤累计销售额大于 30。
+```sql
+SELECT p.product_name,
+       SUM(oi.subtotal) AS total_sales
+FROM orders     o
+JOIN order_item oi ON oi.order_id  = o.order_id
+JOIN product    p  ON p.product_id = oi.product_id
+WHERE o.order_status = '已支付'
+GROUP BY p.product_name
+HAVING SUM(oi.subtotal) > 30
+ORDER BY total_sales DESC;
+```
+用到表：orders、order_item、product。
+关键条件：已支付过滤 + 按商品名分组 + HAVING 金额大于 30。

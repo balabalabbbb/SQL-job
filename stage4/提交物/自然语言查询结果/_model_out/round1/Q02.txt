@@ -1,0 +1,7 @@
+```sql
+SELECT TOP 3 product_id, quantity
+FROM inventory
+ORDER BY quantity DESC;
+```
+用到表：inventory。
+关键条件：按 quantity 降序取前三行，SQL Server 用 TOP。

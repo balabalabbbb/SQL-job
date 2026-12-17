@@ -1,0 +1,11 @@
+```sql
+SELECT product_id,
+       quantity,
+       min_threshold,
+       min_threshold - quantity AS shortage_qty
+FROM inventory
+WHERE quantity <= min_threshold
+ORDER BY shortage_qty DESC;
+```
+用到表：inventory。
+关键条件：quantity <= min_threshold（含等于），差值即缺口数量。

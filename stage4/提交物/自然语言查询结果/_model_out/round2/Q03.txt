@@ -1,0 +1,9 @@
+口径：按自然日 09-15 过滤，全状态统计（题目问“这一天发生了哪些订单”，不套用成交口径，当天含 1 张已退款单）。用 CAST(... AS date) 避免 datetime 与日期常量等值比较被截断成 00:00:00。
+```sql
+SELECT order_id, order_time, total_amount, payment_method, order_status
+FROM orders
+WHERE CAST(order_time AS date) = '2026-09-15'
+ORDER BY order_time;
+```
+用到表：orders。
+关键条件：CAST(order_time AS date) = '2026-09-15'，按 order_time 升序。

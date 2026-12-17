@@ -51,7 +51,7 @@ SQL-job/
 │   ├── week13/  并发与锁实验（exp1—exp5 + conc_lib.ps1 + sql/）
 │   └── 提交物/  第三阶段归档（v2.0 时点）
 └── stage4/
-    ├── week14/  自然语言转 SQL（模式上下文 / 问题与提示 / 首轮与二轮 SQL / 结果与分析）
+    ├── week14/  自然语言转 SQL（01_模式上下文 / 02_问题与提示 / 03_调用脚本 / 04_首轮SQL / 05_第二轮SQL / 06_结果与分析）
     ├── week15/  销量数据集（建库与生成 / 特征数据集 / 数据文件 / 数据说明 / 质量检查）
     ├── week16/  线性回归预测（建表 / 脚本 / 结果 / 文档 / 图）
     ├── week17/  预测驱动补货闭环（建表 / 脚本 / 执行 / 结果 / 文档 / 图）
@@ -67,16 +67,32 @@ SQL-job/
 ├── 组内分工.md
 ├── ai_log.md                  AI 使用记录（按诉求逐条，含人工修正）
 ├── 个人课程总结_胡海博.md       心得与改进建议
-├── 代码/                      第 10—13 周全部数据库对象脚本（汇总版）
+├── 代码/                      第 10—13 周全部数据库对象脚本（汇总版）+ 5 个并发实验脚本 + 10 个并发 SQL
 │   └── 并发实验SQL/
-├── 自然语言查询结果/            第 14 周：模式上下文 / 问题与提示 / 首轮 SQL / 二轮 SQL / 结果与分析 / 截图
-├── 预测销量代码/                第 15—16 周：数据集脚本与 CSV / 模型脚本与结果 / 图
+├── 自然语言查询结果/            第 14 周：01_模式上下文 / 02_问题与提示模板 / 03_调用脚本 / 04_首轮SQL / 05_第二轮SQL / 06_结果与分析 / 截图 / _model_out
+├── 预测销量代码/                第 15—16 周：01_建表 / 02_脚本 / 03_结果 / 04_说明 / 数据集 / 图
 ├── 补货闭环/                   第 17 周：建表 / 脚本 / 执行 / 结果 / 文档 / 图
 └── 展示材料/                   学期展示索引（六段主线 + 图片清单 + 可现场跑的三条验证 + 预判问题）
     ├── 学期展示材料索引.md
     ├── 第16周_展示清单.md
     └── 第17周_展示清单.md
 ```
+
+**两套路径的关系（重要）**：本目录是仓库的切片，命令里的 `stage3/...`、`stage4/...` 都是**仓库根相对路径**；如果你只拿到这个压缩包，用包内副本即可，两者内容逐字节相同：
+
+| 仓库路径 | 包内副本 |
+| --- | --- |
+| `stage4/week14/01_模式上下文/` | `自然语言查询结果/01_模式上下文/` |
+| `stage4/week14/02_问题与提示模板/` | `自然语言查询结果/02_问题与提示模板/` |
+| `stage4/week14/03_调用脚本/` | `自然语言查询结果/03_调用脚本/`（含 `nl2sql.py`、`run_sql_round.py`、`rendered_prompts/`） |
+| `stage4/week14/04_首轮SQL/`、`05_第二轮SQL/` | 同名目录 |
+| `stage4/week14/06_结果与分析/` | `自然语言查询结果/06_结果与分析/` |
+| `stage4/week14/_model_out/` | `自然语言查询结果/_model_out/`（28 份模型原始回答） |
+| `stage4/week15/*` | `预测销量代码/数据集/` |
+| `stage4/week16/01_建表/`、`02_脚本/`、`03_结果/` | `预测销量代码/01_建表/`、`02_脚本/`、`03_结果/` |
+| `stage4/week17/*` | `补货闭环/` |
+
+编号前缀不是摆设：`nl2sql.py` 与 `run_sql_round.py` 都按"上一级目录下的 `04_首轮SQL`"定位文件，所以在包内也能直接跑，不必改路径。
 
 ## 四、输入与输出
 
@@ -85,7 +101,7 @@ SQL-job/
 | 数据库对象（10—13） | `retail_store` 基础表（商品/订单/明细/库存/员工/会员） | 存储过程、函数、触发器、视图、审计表；事务与并发实验的验证输出 |
 | 自然语言转 SQL（14） | 数据库模式上下文 + 14 个自然语言问题 + 提示模板 | 每题的 SQL、执行结果、人工核对记录、两轮对比分析 |
 | 销量数据集（15） | 合成订单/明细/商品/库存（`retail_ml` 5 张表） | `feature_dataset.csv`（900 行 22 列）、`train.csv`（760 行）、`test.csv`（140 行） |
-| 线性回归（16） | `feature_dataset`（数据库内） | `prediction_run` / `prediction_result` 表、`prediction_result.csv`、`测试集评估.txt` |
+| 线性回归（16） | `feature_dataset`（数据库内） | `prediction_run` / `prediction_result` 表、`预测结果.csv`、`测试集评估.txt` |
 | 补货闭环（17） | `retail_ml.prediction_result` + `retail_store.inventory` | `restock_batch` / `restock_feedback` 表、补货单、库存调整流水、`补货反馈.csv` |
 
 ## 五、脚本执行顺序（从零到闭环）
@@ -125,7 +141,7 @@ powershell -File "stage3\week13\exp4_deadlock.ps1"
 # B1 第 14 周：模式上下文 → 问题与提示 → 两轮 SQL
 & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\week14\01_模式上下文\schema_dump.sql" -o "stage4\week14\01_模式上下文\schema_dump.txt"
 python "stage4\week14\03_调用脚本\nl2sql.py" --round 1     # 渲染 prompt、解析回答、落盘 SQL
-python "stage4\week14\06_结果与分析\run_sql_round.py" --round 1   # 真跑首轮 SQL
+python "stage4\week14\06_结果与分析\run_sql_round.py" 1   # 真跑首轮 SQL（参数是轮次，位置参数）
 # 二轮同法：--round 2
 
 # B2 第 15 周：建分析库、生成合成业务数据、构造特征数据集
@@ -186,46 +202,53 @@ stage4/week15/                                     stage4/week16/
 
 ### 6.1 流程一：一条自然语言问题 → 一条可信 SQL（第 14 周）
 
-完整步骤，全部在仓库根执行（`$sqlcmd` 为 `SQLCMD.EXE` 全路径）：
+完整步骤。先定位第 14 周目录，仓库里是 `stage4\week14`，若你在用本压缩包则改成 `自然语言查询结果`（两者内容一致，脚本能自动识别编号目录）：
+
+```powershell
+$W14    = "stage4\week14"          # 包内：$W14 = "$PWD\自然语言查询结果"
+$sqlcmd = "C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\SQLCMD.EXE"
+```
 
 1. **导出模式上下文**（可复跑，输出与仓库内文件一致）
    ```powershell
    & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -W -s "|" `
-       -i "stage4\week14\01_模式上下文\schema_dump.sql" -o "schema_dump.txt"
+       -i "$W14\01_模式上下文\schema_dump.sql" -o "schema_dump.txt"
    ```
-   得到 7 张表、字段类型、12 条外键、28 条 CHECK 的合法取值，整理成 `模式上下文/schema_context.md`（另附 `data_profile.txt` 记录行数与取值分布）。登录账号、密码列不进提示词。
-2. **确认问题清单**：`问题与提示模板/questions.md`（与 `questions.json` 一一对应）14 个问题，覆盖统计、排行、分组、时间窗、对账、库存预警等类型。
+   v1.0 业务库是 7 张表、12 条外键、28 条 CHECK（第 14 周时点；第 17 周新增补货表后为 **13 条外键、33 条 CHECK**，模式上下文文件保留的是第 14 周快照）。整理成 `01_模式上下文/schema_context.md`，另附 `data_profile.txt` 记录行数与取值分布。登录账号、密码列不进提示词。
+2. **确认问题清单**：`02_问题与提示模板/questions.md`（与 `questions.json` 一一对应）14 个问题，覆盖统计、排行、分组、时间窗、对账、库存预警等类型。
 3. **渲染初版 prompt**（不调模型，只看拼出来的东西对不对）
    ```powershell
-   python "stage4\week14\03_调用脚本\nl2sql.py" --round 1 --template v1 --dry-run
+   python "$W14\03_调用脚本\nl2sql.py" --round 1 --template v1 --dry-run
    ```
    渲染结果落在 `03_调用脚本/rendered_prompts/`，题目与上下文、输出格式要求都在里面。
 4. **取模型回答并落盘 SQL**。两种通道，任选其一：
    ```powershell
    # 通道 a：有 OpenAI 兼容接口
-   python "stage4\week14\03_调用脚本\nl2sql.py" --round 1 --template v1 --provider api --model <模型名>
+   python "$W14\03_调用脚本\nl2sql.py" --round 1 --template v1 --provider api --model <模型名>
    # 通道 b：本机无 API 凭据（本项目实际使用的方式）——把同一份 prompt 投给任意对话式模型，
    #        回答原样存进 _model_out/round1/qNN.txt，再让脚本按同一逻辑解析
-   python "stage4\week14\03_调用脚本\nl2sql.py" --round 1 --template v1 --provider cache
+   python "$W14\03_调用脚本\nl2sql.py" --round 1 --template v1 --provider cache
+   # 只想校验"重跑能不能复现"，加 --out-dir 写到别处，别覆盖第 14 周证据文件
+   python "$W14\03_调用脚本\nl2sql.py" --round 1 --template v1 --provider cache --out-dir "$W14\_replay"
    ```
-   两条通道产出的 prompt 与解析逻辑完全相同，`run_log.jsonl` 记录模板版本、模板指纹、SQL 指纹，可事后核对"这批 SQL 是不是这个模板生成的"。
+   两条通道产出的 prompt 与解析逻辑完全相同，`run_log.jsonl` 记录模板版本、模板指纹、SQL 指纹，可事后核对"这批 SQL 是不是这个模板生成的"。注意：文件头带生成时间戳，重跑后正文不变、时间会变，比对时忽略 `--` 开头的注释行。
 5. **真跑首轮 SQL**（不复用任何缓存结果）
    ```powershell
-   python "stage4\week14\06_结果与分析\run_sql_round.py" --round 1
+   python "$W14\03_调用脚本\run_sql_round.py" 1
    ```
-   产出 `执行结果_round1.txt`。**预期：14 条全部可执行，逐题人工核对后仅 6 条正确（42.9%）**。
-6. **逐题核对并归纳错误**：`结果与分析/核对基准.sql` 是独立写的"标准答案"SQL，与模型 SQL 结果逐格比对；8 条错题归为四类——状态口径（把已退款算进销量）、日期边界（`BETWEEN` 与 `>=` 混用）、空值补 0、连接丢行（`INNER JOIN` 掉了无销量商品）。明细见 `人工核对记录.md`。
+   产出 `06_结果与分析/执行结果_round1.txt`。**预期：14 条全部可执行，逐题人工核对后仅 6 条正确（42.9%）**。若该文件已存在，脚本会**自动另存为 `执行结果_round1_重跑.txt`** 而不覆盖证据（加 `--overwrite` 才覆盖）——因为第 17 周补货改了库存，今天重跑的 Q01 行数会从 2 变成 1。
+6. **逐题核对并归纳错误**：`06_结果与分析/核对基准.sql` 是独立写的"标准答案"SQL，与模型 SQL 结果逐格比对；8 条错题归为四类——状态口径（把已退款算进销量）、日期边界（`BETWEEN` 与 `>=` 混用）、空值补 0、连接丢行（`INNER JOIN` 掉了无销量商品）。明细见 `06_结果与分析/人工核对记录.md`。
 7. **改模板成 v2，第二轮重跑**：四类错误逐条写成显式约束（"已退款不计入""日期用左闭右开""用 LEFT JOIN + ISNULL 补 0"），其余不变。
    ```powershell
-   python "stage4\week14\03_调用脚本\nl2sql.py" --round 2 --template v2 --provider cache
-   python "stage4\week14\06_结果与分析\run_sql_round.py" --round 2
+   python "$W14\03_调用脚本\nl2sql.py" --round 2 --template v2 --provider cache
+   python "$W14\03_调用脚本\run_sql_round.py" 2
    ```
-   **预期：14/14 正确，且首轮已对的 6 题没有回归**。两轮对比与 8 条修正前后的 SQL 见 `结果与分析/分析报告.md`。
+   **预期：14/14 正确，且首轮已对的 6 题没有回归**。两轮对比与 8 条修正前后的 SQL 见 `06_结果与分析/分析报告.md`。
 8. **只读复现校验**（不改动任何证据文件）
    ```powershell
    python "stage4\week17\02_脚本\replay_week14.py"
    ```
-   **预期：28 条 SQL 全部可执行，23 条结果与留存证据逐字节一致**；不一致的 5 条全在库存/补货类，原因是第 17 周补货改变了实时库存（P0009 已从 0 补到 11 件），属预期变化，报告里已列明。
+   **预期：28 条 SQL 全部可执行，23 条结果与留存证据逐字节一致**；不一致的 5 条全在库存/补货类，原因是第 17 周补货改变了实时库存（P0009 已从 0 补到 11 件），属预期变化，报告里已列明。该脚本只读，输出写 `week17/03_结果/回放_第14周.txt`，不动第 14 周任何文件。
 
 ### 6.2 流程二：数据集 → 训练预测 → 补货（第 15—17 周）
 
@@ -252,7 +275,7 @@ stage4/week15/                                     stage4/week16/
    & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "stage4\week16\01_建表\prediction_schema.sql"
    python "stage4\week16\02_脚本\train_predict.py"
    ```
-   **预期：测试集平均 MAE 1.05（基线 lag1 1.77、ma7 1.30），8/10 商品优于双基线；写回 1 条 `prediction_run`（状态成功）+ 10 条 `prediction_result`（`predict_date=2026-12-10`、`train_end=2026-11-25`）**。只想算不写库加 `--no-write`。
+   **预期：测试集平均 MAE 1.05（基线 lag1 1.77、ma7 1.30），8/10 商品优于双基线；写回 1 条 `prediction_run`（状态成功）+ 10 条 `prediction_result`（`predict_date=2026-12-10`、`train_end=2026-11-25`）**。只想算不写库加 `--no-write`。注意"训练集 76 天"与"每商品 69 行拟合样本"不矛盾：lag7、ma7 需要前 7 天历史，前 7 天只做热身不参与拟合。
 5. **预测侧自检**
    ```powershell
    python "stage4\week16\02_脚本\check_prediction.py"

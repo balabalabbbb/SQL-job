@@ -1,0 +1,12 @@
+```sql
+SELECT o.order_id,
+       ISNULL(m.member_name, '散客') AS member_name,
+       e.employee_name              AS cashier_name,
+       o.total_amount
+FROM orders o
+LEFT JOIN member   m ON m.member_id   = o.member_id
+LEFT JOIN employee e ON e.employee_id = o.cashier_id
+ORDER BY o.order_id;
+```
+用到表：orders、member、employee。
+关键条件：以 orders 为主表左连接，member_id 为空时用 ISNULL 显示“散客”。

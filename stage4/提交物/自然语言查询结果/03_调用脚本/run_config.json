@@ -1,0 +1,42 @@
+{
+  "script": "nl2sql.py",
+  "python": "3.13.16 (Windows)",
+  "database": {
+    "dbms": "Microsoft SQL Server 2022 Express 16.0.1000.6",
+    "instance": "localhost\\SQLEXPRESS",
+    "database": "retail_store",
+    "auth": "Windows 集成认证（命令行 sqlcmd -E）"
+  },
+  "run": {
+    "round1": {
+      "template": "prompt_v1.md",
+      "provider": "cache",
+      "model": "本机对话式大模型（人工回填通道）",
+      "temperature": "不适用（对话界面默认值）",
+      "date": "2026-12-09",
+      "questions": 14
+    },
+    "round2": {
+      "template": "prompt_v2.md",
+      "provider": "cache",
+      "model": "本机对话式大模型（人工回填通道）",
+      "temperature": "不适用（对话界面默认值）",
+      "date": "2026-12-09",
+      "questions": 14
+    }
+  },
+  "api": {
+    "base_url": "https://ark.cn-beijing.volces.com/api/v3",
+    "model": "",
+    "api_key": "",
+    "temperature": 0.2,
+    "max_tokens": 4096,
+    "timeout": 120,
+    "note": "api 通道为可选复用通道：把 base_url/model 填成本组可用的大模型服务，并设置环境变量 NL2SQL_API_KEY，即可用同一份 prompt 原样复跑，脚本逻辑与 cache 通道完全一致。本次实验环境没有可用的外部 API 凭据，故两轮均走 cache（人工回填）通道。"
+  },
+  "outputs": {
+    "sql": ["04_首轮SQL/round1_qNN.sql", "05_第二轮SQL/round2_qNN.sql"],
+    "log": "03_调用脚本/run_log.jsonl",
+    "rendered_prompts": "03_调用脚本/rendered_prompts/"
+  }
+}

@@ -1,0 +1,15 @@
+```sql
+SELECT m.member_id, m.member_name
+FROM member m
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM orders     o
+    JOIN order_item oi ON oi.order_id  = o.order_id
+    JOIN product    p  ON p.product_id = oi.product_id
+    JOIN category   c  ON c.category_id = p.category_id
+    WHERE o.member_id = m.member_id
+      AND c.category_name = '饮料'
+);
+```
+用到表：member、orders、order_item、product、category。
+关键条件：NOT EXISTS 反连接，判断该会员不存在饮料类商品的购买记录。

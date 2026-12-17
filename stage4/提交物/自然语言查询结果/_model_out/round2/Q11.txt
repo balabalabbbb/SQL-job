@@ -1,0 +1,25 @@
+口径：成交口径（order_status = '已支付'），金额用主表 total_amount；先用递归 CTE 生成 09-10 至 09-15 的连续日期作为驱动表，再 LEFT JOIN 日汇总，缺失日用 ISNULL 补 0。
+```sql
+WITH date_seq AS (
+    SELECT CAST('2026-09-10' AS date) AS sale_date
+    UNION ALL
+    SELECT DATEADD(day, 1, sale_date) FROM date_seq WHERE sale_date < '2026-09-15'
+),
+daily AS (
+    SELECT CAST(o.order_time AS date) AS sale_date,
+           COUNT(*)            AS order_count,
+           SUM(o.total_amount) AS total_sales
+    FROM orders o
+    WHERE o.order_status = '已支付'
+    GROUP BY CAST(o.order_time AS date)
+)
+SELECT d.sale_date,
+       ISNULL(t.order_count, 0) AS order_count,
+       ISNULL(t.total_sales, 0) AS total_sales
+FROM date_seq d
+LEFT JOIN daily t ON t.sale_date = d.sale_date
+ORDER BY d.sale_date
+OPTION (MAXRECURSION 400);
+```
+用到表：orders。
+关键条件：递归 CTE 造日历、LEFT JOIN 日汇总、ISNULL 补 0，已支付过滤。

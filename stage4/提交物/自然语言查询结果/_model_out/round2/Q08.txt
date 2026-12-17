@@ -1,0 +1,11 @@
+口径：按“有购买记录”判定（含后来退款的订单），本题只做人群圈选，不套用成交口径；结果用 DISTINCT 去重。
+```sql
+SELECT DISTINCT m.member_id, m.member_name
+FROM member     m
+JOIN orders     o  ON o.member_id  = m.member_id
+JOIN order_item oi ON oi.order_id  = o.order_id
+JOIN product    p  ON p.product_id = oi.product_id
+WHERE p.product_name = '伊利纯牛奶250ml';
+```
+用到表：member、orders、order_item、product。
+关键条件：商品名等于“伊利纯牛奶250ml”，DISTINCT 去重。

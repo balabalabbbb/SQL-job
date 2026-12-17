@@ -16,11 +16,17 @@ import sys
 import tempfile
 from pathlib import Path
 
-BASE = Path(r"C:\Users\HUAWEI\Doubao\chats\2026-11-18\new-chat-1\SQL-job\stage4\week14")
-OUT = Path(r"C:\Users\HUAWEI\Doubao\chats\2026-11-18\new-chat-1\SQL-job\stage4\week17\03_结果\回放_第14周.txt")
+HERE = Path(__file__).resolve()
+# 仓库布局：stage4/week17/02_脚本/本文件 → week14 与 03_结果 都在 stage4 下
+STAGE4 = HERE.parents[2]
+BASE = STAGE4 / "week14"
+OUT = STAGE4 / "week17" / "03_结果" / "回放_第14周.txt"
 SQLCMD = r"C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\SQLCMD.EXE"
 if not os.path.exists(SQLCMD):
     SQLCMD = "sqlcmd"
+if not (BASE / "04_首轮SQL").is_dir():
+    raise SystemExit(f"找不到第14周目录：{BASE}（脚本需放在 stage4/week17/02_脚本/ 下运行）")
+OUT.parent.mkdir(parents=True, exist_ok=True)
 
 INVENTORY_HINTS = ("inventory", "restock", "库存", "补货")
 

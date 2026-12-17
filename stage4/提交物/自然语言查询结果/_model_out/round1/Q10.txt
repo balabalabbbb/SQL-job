@@ -1,0 +1,20 @@
+```sql
+WITH product_sales AS (
+    SELECT c.category_name,
+           p.product_name,
+           SUM(oi.subtotal) AS total_sales,
+           ROW_NUMBER() OVER (PARTITION BY c.category_name
+                              ORDER BY SUM(oi.subtotal) DESC) AS rn
+    FROM orders     o
+    JOIN order_item oi ON oi.order_id   = o.order_id
+    JOIN product    p  ON p.product_id  = oi.product_id
+    JOIN category   c  ON c.category_id = p.category_id
+    GROUP BY c.category_name, p.product_name
+)
+SELECT category_name, product_name, total_sales
+FROM product_sales
+WHERE rn = 1
+ORDER BY category_name;
+```
+用到表：orders、order_item、product、category。
+关键条件：按类别分区用 ROW_NUMBER 排名，取每类第一名。

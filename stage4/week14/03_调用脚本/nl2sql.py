@@ -116,13 +116,15 @@ def main() -> int:
     ap.add_argument("--template", choices=["v1", "v2"], default=None)
     ap.add_argument("--model", default=None)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--out-dir", default=None,
+                    help="把生成的 SQL 写到指定目录（如 _replay），避免覆盖第14周留存的证据文件；文件名与默认一致")
     args = ap.parse_args()
 
     template_name = args.template or ("v1" if args.round == 1 else "v2")
     template = load_template(template_name)
     questions = json.loads(Q_FILE.read_text(encoding="utf-8"))["questions"]
 
-    out_dir = OUT_DIR[args.round]
+    out_dir = Path(args.out_dir) if args.out_dir else OUT_DIR[args.round]
     out_dir.mkdir(parents=True, exist_ok=True)
     PROMPT_DIR.mkdir(parents=True, exist_ok=True)
     LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
