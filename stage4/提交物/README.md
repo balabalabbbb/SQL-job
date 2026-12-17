@@ -23,7 +23,7 @@
 
 1. **自然语言转 SQL 的瓶颈不是语法而是业务口径**：首轮 14 题全部可执行但只有 6 题结果正确（42.9%），把业务规则写进提示后第二轮 14/14 正确。
 2. **按时间切分才有意义**：销量数据集 900 行 = 10 商品 × 90 天，训练 760 行、测试 140 行，测试集全部晚于训练集；线性回归测试集平均 MAE 1.05 件/商品/天，优于"昨日销量"（1.77）与"7 日均值"（1.30）两个基线。
-3. **补货闭环可以三方对账**：一次运行实际入库 57 件，反馈量、补货单数量、库存调整流水量三者都是 57；失败运行 0 张补货单，但失败原因与 10 条失败反馈仍留痕。
+3. **补货闭环可以三方对账**：一次运行实际入库 55 件，反馈量、补货单数量、库存调整流水量三者都是 55；失败运行 0 张补货单，但失败原因与 10 条失败反馈仍留痕。
 
 ## 二、环境与依赖
 
@@ -182,7 +182,7 @@ stage4/week15/                                     stage4/week16/
 │  feature_dataset.sql         │                   │  train_predict.py ───────────┘
 │      └→ feature_dataset 900 行│  ──── 读 ────→    │   ├ 读 feature_dataset       │
 │  export_dataset.py           │                   │   ├ 按商品拟合 10 个线性模型  │
-│      └→ feature_dataset.csv  │                   │   ├ 预测次日 2026-12-10       │
+│      └→ feature_dataset.csv  │                   │   ├ 预测次日 2026-12-18       │
 │         train.csv(760)/      │                   │   ├ 算 pred_qty_int + 建议量  │
 │         test.csv(140)        │                   │   └ 出 预测结果.csv          │
 │ 05_质量检查/                  │                   │  check_prediction.py         │
@@ -275,7 +275,7 @@ $sqlcmd = "C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\
    & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "stage4\week16\01_建表\prediction_schema.sql"
    python "stage4\week16\02_脚本\train_predict.py"
    ```
-   **预期：测试集平均 MAE 1.05（基线 lag1 1.77、ma7 1.30），8/10 商品优于双基线；写回 1 条 `prediction_run`（状态成功）+ 10 条 `prediction_result`（`predict_date=2026-12-10`、`train_end=2026-11-25`）**。只想算不写库加 `--no-write`。注意"训练集 76 天"与"每商品 69 行拟合样本"不矛盾：lag7、ma7 需要前 7 天历史，前 7 天只做热身不参与拟合。
+   **预期（v2 数据）：测试集平均 MAE 1.17（基线 lag1 3.12、ma7 2.25），10/10 商品优于双基线；写回 1 条 `prediction_run`（状态成功）+ 10 条 `prediction_result`（`predict_date=2026-12-18`、`train_end=2026-12-03`、`data_version` 带 980 行与 sha256）**。v1（900 行）当年的对应数字是 MAE 1.05、8/10、预测 12-10，作为第 15 周快照保留在 `03_结果` 根目录。只想算不写库加 `--no-write`。注意"训练集 76 天"与"每商品 69 行拟合样本"不矛盾：lag7、ma7 需要前 7 天历史，前 7 天只做热身不参与拟合。
 5. **预测侧自检**
    ```powershell
    python "stage4\week16\02_脚本\check_prediction.py"
@@ -289,7 +289,7 @@ $sqlcmd = "C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\
    & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\week17\03_执行\test_loop.sql"
    python "stage4\week17\02_脚本\check_restock_loop.py"
    ```
-   **预期：批次 1 失败（53199，补货单 0/流水 0/失败反馈 10）、批次 2 成功（4 商品 57 件）、批次 3 成功但实入 0（命中幂等）；20 项 PASS；对账 57 = 57 = 57，库存 385 + 57 = 442**。
+   **预期：场景 0 被拒（53102，零写入）、场景 1 失败（53199，补货单 0/流水 0/失败反馈 10）、场景 2 成功（4 商品 55 件）、场景 3 成功但实入 0（命中幂等）；20 项 PASS；对账 55 = 55 = 55，库存 385 + 55 = 440**。
 7. **口径与取整的约定**（复现时最容易被忽略、也最容易算错的地方）：预测值是小数，补货用 `CEIL` 向上取整后与安全库存相加，再减实时库存、取非负；分析库自带的 `suggest_qty` 只作参考列 `suggest_qty_pred` 落库，不参与计算，差异写进 `reason`。
 
 ## 七、各周文档索引
@@ -335,3 +335,15 @@ $sqlcmd = "C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\
 数据版本口径：**v1 = 900 行（2026-09-11~12-09）**，是第 15 周交付快照，`数据集/` 下三个 CSV 保持原样；**v2 = 980 行（2026-09-11~12-17）**，是当前库内版本，CSV 在 `数据集/v2/`。两次版本各自对应不同的 `prediction_run`，靠 `data_version` 区分，新旧结果并存不覆盖。
 
 检查项数：第 15 周 **16 项**、第 16 周 **21 项**、第 17 周 **20 项**，另有并发压测 **8 项**、每日调度 **6 项**，全部 PASS。
+## 十一、全链复现后又修的四件事（本轮）
+
+按"建库 → 数据集 → 预测 → 重置 → 补货四场景 → 并发压测 → 每日调度 → 两项检查"从头跑一遍，暴露并修掉四个问题：
+
+| # | 问题 | 修法 | 复验 |
+| --- | --- | --- | --- |
+| 1 | `test_loop.sql` 的补货日写死 `2026-12-10`，数据升到 v2 后它悄悄指向 v1 的 run 2，"最新有效预测"这条要求被绕过 | 改为取 `vw_valid_prediction_run` 的最新有效预测日；补货过程加过期保护（早于最新有效预测日直接报 53102）；`test_loop.sql` 增加场景 0 验证 | 四场景跑通，补货量 55 件，批次指向最新 run |
+| 2 | `02_load_data_v2.sql` 是手工补丁产物，生成器重生成后哈希对不上 | 生成器加 `--keep-product` | 重生成逐字节一致；重灌库后特征 CSV 三件套哈希全同，`data_version` 的 sha256 不变 |
+| 3 | `check_dataset_ready.py` 写死 v1 的 900/760/140/5005，v2 校验不了 | 加 `--data-dir` / `--profile` | v1、v2 各 23/23 PASS |
+| 4 | `register_daily_job.ps1` 把 State=Ready 当完成信号，出现"任务返回 0 但三处都没变"的假失败；调度器偶尔把任务挂 Queued | 改为等库内 `prediction_run` 真增长；Queued 时明确告警并降级验证；V1/V3 加上"确有新运行""批次指向本次 run" | V0–V5 全 PASS |
+
+因此补货演示的合计从 **57 件 / 库存 442** 变成 **55 件 / 库存 440**（P0001 +13、P0004 +24、P0005 +7、P0009 +11），三方对账仍是 55 = 55 = 55。

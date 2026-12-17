@@ -79,6 +79,8 @@ def main():
     ap.add_argument("--end", default=None, help="窗口结束日（含）；给了就把窗口延伸到这一天")
     ap.add_argument("--days", type=int, default=None, help="窗口长度；与 --end 二选一")
     ap.add_argument("--out", default=str(OUT), help="输出 SQL 路径，默认同目录 02_load_data.sql")
+    ap.add_argument("--keep-product", action="store_true",
+                    help="不重建 dim_product（该表已被 prediction_result 外键引用，二次灌数时只能追加数据）")
     args = ap.parse_args()
     START = date.fromisoformat(args.start)
     if args.end:
@@ -98,14 +100,19 @@ def main():
     add("GO")
     add("/* 清空后重建，保证脚本可重复执行 */")
     add("DELETE FROM dbo.fact_order_item; DELETE FROM dbo.fact_order;")
-    add("DELETE FROM dbo.fact_inventory_snapshot; DELETE FROM dbo.dim_calendar; DELETE FROM dbo.dim_product;")
-    add("GO")
+    if args.keep_product:
+        add("DELETE FROM dbo.fact_inventory_snapshot; DELETE FROM dbo.dim_calendar;  -- 商品维度不动：prediction_result 有外键引用")
+        add("GO")
+    else:
+        add("DELETE FROM dbo.fact_inventory_snapshot; DELETE FROM dbo.dim_calendar; DELETE FROM dbo.dim_product;")
+        add("GO")
 
     # ---- 1. 商品维度 ----
-    add("/* 1. 商品维度（10 个在售商品，与 retail_store 对齐） */")
-    vals = [f"({q(p[0])}, {q(p[1])}, {q(p[2])}, {p[3]:.2f}, {q(p[4])}, {p[5]:.2f})" for p in PRODUCTS]
-    emit_insert(add, "INSERT INTO dbo.dim_product (product_id, product_name, category_name, sale_price, unit, daily_lambda)", vals, 500)
-    add("GO")
+    if not args.keep_product:
+        add("/* 1. 商品维度（10 个在售商品，与 retail_store 对齐） */")
+        vals = [f"({q(p[0])}, {q(p[1])}, {q(p[2])}, {p[3]:.2f}, {q(p[4])}, {p[5]:.2f})" for p in PRODUCTS]
+        emit_insert(add, "INSERT INTO dbo.dim_product (product_id, product_name, category_name, sale_price, unit, daily_lambda)", vals, 500)
+        add("GO")
 
     # ---- 2. 日历维度：2026-01-01 ~ 2027-01-31 ----
     holi = {}

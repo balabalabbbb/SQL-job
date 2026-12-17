@@ -53,6 +53,13 @@ BEGIN
     IF @run_id IS NULL
         THROW 53101, '没有可用于该补货日的有效预测运行（要求：成功 + 10 条齐全 + 训练截止日早于预测日）', 1;
 
+    /* 过期保护：库里已有更新的有效预测日时，拒绝拿旧日期的结果补货。
+       否则调用方写死一个历史日期（如把 12-10 留到数据已推到 12-18 之后）也能悄悄跑通。 */
+    DECLARE @latest_date DATE =
+        (SELECT MAX(predict_date) FROM dbo.vw_valid_prediction_run WHERE rn_latest = 1);
+    IF @latest_date IS NOT NULL AND @predict_date < @latest_date
+        THROW 53102, N'预测日期已过期：本次传入的补货日早于库内最新有效预测日，请用最新有效预测', 1;
+
     /* ---------- 1. 批次头（事务外插入，失败时仍能留痕） ---------- */
     DECLARE @batch_id INT, @note NVARCHAR(200);
     SET @note = N'依据预测运行 run_id=' + CAST(@run_id AS VARCHAR(10))

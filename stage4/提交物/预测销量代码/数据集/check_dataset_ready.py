@@ -16,6 +16,7 @@
 输出：
     控制台 PASS/FAIL 清单（FAIL 会让退出码为 1）
 """
+import argparse
 import csv
 import datetime as dt
 import sys
@@ -23,7 +24,21 @@ from decimal import Decimal
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
-DATA = BASE / "03_数据文件"
+
+# 两版数据集的口径常量：v1 是第 15 周交付快照，v2 是把窗口延到 2026-12-17 的当前版本
+PROFILES = {
+    "v1": {"rows": 900, "train": 760, "test": 140, "days": 90,
+           "qty": 5005, "amount": Decimal("18022.50")},
+    "v2": {"rows": 980, "train": 840, "test": 140, "days": 98,
+           "qty": 5504, "amount": Decimal("19863.00")},
+}
+
+parser = argparse.ArgumentParser(description="第 15 周数据集就绪检查（只看 CSV）")
+parser.add_argument("--data-dir", default=str(BASE / "03_数据文件"), help="CSV 所在目录")
+parser.add_argument("--profile", default="v1", choices=sorted(PROFILES), help="口径版本")
+args = parser.parse_args()
+DATA = Path(args.data_dir).resolve()
+P = PROFILES[args.profile]
 
 EXPECTED_COLS = [
     "product_id", "product_name", "category_name", "sale_price",
@@ -70,21 +85,22 @@ for f in ("feature_dataset.csv", "train.csv", "test.csv"):
 full = rows["feature_dataset.csv"]
 tr = rows["train.csv"]
 te = rows["test.csv"]
-check("行数 900 / 760 / 140", (len(full), len(tr), len(te)) == (900, 760, 140),
+check(f"行数 {P['rows']} / {P['train']} / {P['test']}",
+      (len(full), len(tr), len(te)) == (P["rows"], P["train"], P["test"]),
       f"实际 {len(full)} / {len(tr)} / {len(te)}")
 
 dates_full = sorted({r["cal_date"] for r in full})
-check("日期数 90 天", len(dates_full) == 90, f"实际 {len(dates_full)}")
+check(f"日期数 {P['days']} 天", len(dates_full) == P["days"], f"实际 {len(dates_full)}")
 check("商品数 10 个", len({r["product_id"] for r in full}) == 10)
 
 # 每商品日期连续、不缺天
-expected_dates = [dt.date.fromisoformat(dates_full[0]) + dt.timedelta(days=i) for i in range(90)]
+expected_dates = [dt.date.fromisoformat(dates_full[0]) + dt.timedelta(days=i) for i in range(P["days"])]
 missing = []
 for pid in sorted({r["product_id"] for r in full}):
     got = sorted(r["cal_date"] for r in full if r["product_id"] == pid)
     if got != [d.isoformat() for d in expected_dates]:
         missing.append(pid)
-check("每商品 90 天连续无缺天", not missing,
+check(f"每商品 {P['days']} 天连续无缺天", not missing,
       "" if not missing else f"异常商品 {missing}")
 
 # 主键唯一
@@ -157,12 +173,12 @@ check("order_cnt 与 qty 同步", not bad_cnt, f"异常 {len(bad_cnt)} 行")
 # ---------- 6. 汇总口径 ----------
 total_qty = sum(to_int(r["qty"]) for r in full)
 total_amt = sum(to_dec(r["amount"]) for r in full)
-check("总销量 5,005 件", total_qty == 5005, f"实际 {total_qty}")
-check("总金额 18,022.50 元", total_amt == Decimal("18022.50"), f"实际 {total_amt}")
+check(f"总销量 {P['qty']:,} 件", total_qty == P["qty"], f"实际 {total_qty}")
+check(f"总金额 {P['amount']:,} 元", total_amt == P["amount"], f"实际 {total_amt}")
 
 # ---------- 输出 ----------
 print("=" * 62)
-print("第 15 周 数据集就绪检查（只看交付的 CSV，不连数据库）")
+print(f"第 15 周 数据集就绪检查（只看交付的 CSV，不连数据库）· 口径 {args.profile} · {DATA}")
 print("=" * 62)
 for ok, name, detail in results:
     print(f"[{'PASS' if ok else 'FAIL'}] {name}" + (f"　{detail}" if detail else ""))

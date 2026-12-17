@@ -3,9 +3,8 @@ SET NOCOUNT ON;
 GO
 /* 清空后重建，保证脚本可重复执行 */
 DELETE FROM dbo.fact_order_item; DELETE FROM dbo.fact_order;
-DELETE FROM dbo.fact_inventory_snapshot; DELETE FROM dbo.dim_calendar;  -- 商品维度不动：prediction_result 有外键指向 dim_product
+DELETE FROM dbo.fact_inventory_snapshot; DELETE FROM dbo.dim_calendar;  -- 商品维度不动：prediction_result 有外键引用
 GO
-/* 1. 商品维度（10 个在售商品，与 retail_store 对齐） */
 /* 2. 日历维度：2026-01-01 ~ 2027-01-31（节假日/周末/促销集中维护） */
 INSERT INTO dbo.dim_calendar (cal_date, day_of_week, dow_name, is_weekend, is_holiday, holiday_name, is_promo, promo_name) VALUES
 ('2026-01-01', 4, N'周四', 0, 1, N'元旦', 0, NULL),
