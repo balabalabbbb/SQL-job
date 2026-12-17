@@ -90,7 +90,7 @@ SQL-job/
 
 ## 五、脚本执行顺序（从零到闭环）
 
-> 所有命令在仓库根目录执行；`$sqlcmd` 指上表的 `SQLCMD.EXE` 路径。
+> 所有命令在仓库根目录执行；`$sqlcmd` 指上表的 `SQLCMD.EXE` 路径。这里只列"能跑起来"的顺序，两条重点线每一步的预期结果、常见坑和只读回放方式见第六节。
 
 **A. 业务库与数据库对象（第 10—13 周）**
 
@@ -149,26 +149,125 @@ python "stage4\week16\02_脚本\check_prediction.py"
 python "stage4\week17\02_脚本\check_restock_loop.py"
 ```
 
-## 六、两类流程的复现要点
+## 六、两类流程的完整复现
 
-### 流程一：一条自然语言问题 → 一条可信 SQL（第 14 周）
+### 6.0 预测线代码结构图
 
-1. **先给模式上下文，再提问**：`模式上下文/schema_context.md` 由 `sys.tables`/`sys.columns`/`sys.check_constraints` 查出，含 28 条 CHECK 的枚举取值与样例值；登录账号与密码字段**不进提示词**。
-2. **写初版提示，只给字段名与类型**：14 个问题覆盖统计、排行、分组、时间窗、对账等类型。
-3. **真跑并逐题核对**：不信"看起来对"，每题都用独立的基准 SQL 复核（`结果与分析/核对基准.sql`）。
-4. **归纳错误类型再改模板**：首轮的 8 个错题归为四类（状态口径、日期边界、空值/补 0、连接丢行），逐条写成约束，形成 v2。
-5. **第二轮重生成、再核对**：14/14 正确，且没有"首轮对、改完反而错"的回归。
+```
+stage4/week15/                                     stage4/week16/
+┌──────────────────────────────┐                   ┌─────────────────────────────┐
+│ 01_建库与数据生成/             │                   │ 01_建表/                     │
+│  01_schema_retail_ml.sql     │                   │  prediction_schema.sql      │
+│      └→ retail_ml 5 张表      │                   │   prediction_run            │
+│  02_gen_synthetic_orders.py  │                   │   prediction_result          │
+│      └→ 02_load_data.sql     │                   │        ▲                     │
+│           └→ 1933 单 / 3816 明细│                  │        │ 写回（run 级 10 行） │
+│ 02_特征数据集/                 │                   │ 02_脚本/                     │
+│  feature_dataset.sql         │                   │  train_predict.py ───────────┘
+│      └→ feature_dataset 900 行│  ──── 读 ────→    │   ├ 读 feature_dataset       │
+│  export_dataset.py           │                   │   ├ 按商品拟合 10 个线性模型  │
+│      └→ feature_dataset.csv  │                   │   ├ 预测次日 2026-12-10       │
+│         train.csv(760)/      │                   │   ├ 算 pred_qty_int + 建议量  │
+│         test.csv(140)        │                   │   └ 出 预测结果.csv          │
+│ 05_质量检查/                  │                   │  check_prediction.py         │
+│  quality_check.sql → 16 项   │                   │   └→ 21 项 PASS/FAIL         │
+└──────────────────────────────┘                   └──────────────┬──────────────┘
+                                                                  │ retail_ml
+                                                                  ▼
+                                            stage4/week17/02_脚本/02_restock_from_prediction.sql
+                                              ├ 选 vw_valid_prediction_run（rn_latest=1）
+                                              ├ 锁读 retail_store.inventory
+                                              ├ 写 restock_batch / restock_order
+                                              ├ 改 inventory + inventory_adjustment
+                                              └ 写 restock_feedback（成功/失败逐行）
+```
 
-复现时最容易漏的是第 3 步——只看 SQL 通不通，不看数对不对，就会得出"14 题全对"的错误结论。
+一句话读这张图：**左半边解决"数据从哪来、长什么样"，中间解决"模型怎么算、结果写哪张表"，右边解决"谁在什么条件下允许被业务动作消费"**。跨库唯一的接口是 `retail_ml.prediction_result`，`retail_store` 侧只通过视图读它，不直接写分析库。
 
-### 流程二：一次预测 → 一次可追溯的补货（第 15—17 周）
+### 6.1 流程一：一条自然语言问题 → 一条可信 SQL（第 14 周）
 
-1. **定口径**：销量只算"已支付"订单的明细 `quantity` 求和（件），不含退款与取消；一商品一天一行，无销量补 0。
-2. **按时间切分**：训练 76 天 / 测试 14 天，测试集严格晚于训练集，绝不随机打乱。
-3. **按商品建模型**：10 维特征（星期哑变量 4 个、周末 1 个、节假日、lag1、lag2、ma7 等），训练时不用预测日之后的数据。
-4. **选有效预测**：`vw_valid_prediction_run` 要求"成功 + 10 条齐全 + 训练截止早于预测日 + 同日取最新"。
-5. **补货事务**：锁读实时库存 → `max(0, 预测 + 安全 − 库存)` → 写单 + 改库存 + 记流水，同事务；失败整体回滚但留批次与失败反馈。
-6. **对账**：反馈量 = 补货单量 = 流水量；库存合计 = 基线 + 补货量。
+完整步骤，全部在仓库根执行（`$sqlcmd` 为 `SQLCMD.EXE` 全路径）：
+
+1. **导出模式上下文**（可复跑，输出与仓库内文件一致）
+   ```powershell
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -W -s "|" `
+       -i "stage4\week14\01_模式上下文\schema_dump.sql" -o "schema_dump.txt"
+   ```
+   得到 7 张表、字段类型、12 条外键、28 条 CHECK 的合法取值，整理成 `模式上下文/schema_context.md`（另附 `data_profile.txt` 记录行数与取值分布）。登录账号、密码列不进提示词。
+2. **确认问题清单**：`问题与提示模板/questions.md`（与 `questions.json` 一一对应）14 个问题，覆盖统计、排行、分组、时间窗、对账、库存预警等类型。
+3. **渲染初版 prompt**（不调模型，只看拼出来的东西对不对）
+   ```powershell
+   python "stage4\week14\03_调用脚本\nl2sql.py" --round 1 --template v1 --dry-run
+   ```
+   渲染结果落在 `03_调用脚本/rendered_prompts/`，题目与上下文、输出格式要求都在里面。
+4. **取模型回答并落盘 SQL**。两种通道，任选其一：
+   ```powershell
+   # 通道 a：有 OpenAI 兼容接口
+   python "stage4\week14\03_调用脚本\nl2sql.py" --round 1 --template v1 --provider api --model <模型名>
+   # 通道 b：本机无 API 凭据（本项目实际使用的方式）——把同一份 prompt 投给任意对话式模型，
+   #        回答原样存进 _model_out/round1/qNN.txt，再让脚本按同一逻辑解析
+   python "stage4\week14\03_调用脚本\nl2sql.py" --round 1 --template v1 --provider cache
+   ```
+   两条通道产出的 prompt 与解析逻辑完全相同，`run_log.jsonl` 记录模板版本、模板指纹、SQL 指纹，可事后核对"这批 SQL 是不是这个模板生成的"。
+5. **真跑首轮 SQL**（不复用任何缓存结果）
+   ```powershell
+   python "stage4\week14\06_结果与分析\run_sql_round.py" --round 1
+   ```
+   产出 `执行结果_round1.txt`。**预期：14 条全部可执行，逐题人工核对后仅 6 条正确（42.9%）**。
+6. **逐题核对并归纳错误**：`结果与分析/核对基准.sql` 是独立写的"标准答案"SQL，与模型 SQL 结果逐格比对；8 条错题归为四类——状态口径（把已退款算进销量）、日期边界（`BETWEEN` 与 `>=` 混用）、空值补 0、连接丢行（`INNER JOIN` 掉了无销量商品）。明细见 `人工核对记录.md`。
+7. **改模板成 v2，第二轮重跑**：四类错误逐条写成显式约束（"已退款不计入""日期用左闭右开""用 LEFT JOIN + ISNULL 补 0"），其余不变。
+   ```powershell
+   python "stage4\week14\03_调用脚本\nl2sql.py" --round 2 --template v2 --provider cache
+   python "stage4\week14\06_结果与分析\run_sql_round.py" --round 2
+   ```
+   **预期：14/14 正确，且首轮已对的 6 题没有回归**。两轮对比与 8 条修正前后的 SQL 见 `结果与分析/分析报告.md`。
+8. **只读复现校验**（不改动任何证据文件）
+   ```powershell
+   python "stage4\week17\02_脚本\replay_week14.py"
+   ```
+   **预期：28 条 SQL 全部可执行，23 条结果与留存证据逐字节一致**；不一致的 5 条全在库存/补货类，原因是第 17 周补货改变了实时库存（P0009 已从 0 补到 11 件），属预期变化，报告里已列明。
+
+### 6.2 流程二：数据集 → 训练预测 → 补货（第 15—17 周）
+
+1. **建分析库与合成数据**
+   ```powershell
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d master -f 65001 -i "stage4\week15\01_建库与数据生成\01_schema_retail_ml.sql"
+   python "stage4\week15\01_建库与数据生成\02_gen_synthetic_orders.py"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "stage4\week15\01_建库与数据生成\02_load_data.sql"
+   ```
+   **预期：`dim_product` 10、`dim_calendar` 396、`fact_order` 1933、`fact_order_item` 3816、`fact_inventory_snapshot` 900**。日期 2026-09-11~12-09 连续 90 天，含国庆、中秋的销量抬升与工作日/周末差异。
+2. **构造宽表数据集并导出**
+   ```powershell
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "stage4\week15\02_特征数据集\feature_dataset.sql"
+   python "stage4\week15\02_特征数据集\export_dataset.py"
+   ```
+   **预期：900 行 × 22 列（10 商品 × 90 天，59 行无销量补 0，合计 5005 件）；`train.csv` 760 行（09-11~11-25）、`test.csv` 140 行（11-26~12-09）**，按 `split_flag` 切分，不随机打乱。
+3. **数据集质量检查**
+   ```powershell
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "stage4\week15\05_质量检查\quality_check.sql"
+   ```
+   **预期：16 项断言全部通过**，含"测试集最早日期晚于训练集最晚日期，违规行数 0"。
+4. **建预测表并训练、预测、写回**
+   ```powershell
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -f 65001 -i "stage4\week16\01_建表\prediction_schema.sql"
+   python "stage4\week16\02_脚本\train_predict.py"
+   ```
+   **预期：测试集平均 MAE 1.05（基线 lag1 1.77、ma7 1.30），8/10 商品优于双基线；写回 1 条 `prediction_run`（状态成功）+ 10 条 `prediction_result`（`predict_date=2026-12-10`、`train_end=2026-11-25`）**。只想算不写库加 `--no-write`。
+5. **预测侧自检**
+   ```powershell
+   python "stage4\week16\02_脚本\check_prediction.py"
+   ```
+   **预期：21 项 PASS**（含"预测值非负""pred_qty_int 与 pred_qty 的取整关系一致""训练截止日早于预测日"）。
+6. **补货闭环**（详见 `stage4\week17\04_文档\README.md`）
+   ```powershell
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\week17\01_建表\01_loop_schema.sql"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\week17\02_脚本\02_restock_from_prediction.sql"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\week17\03_执行\00_重置演示环境.sql"
+   & $sqlcmd -S localhost\SQLEXPRESS -E -d retail_store -f 65001 -i "stage4\week17\03_执行\test_loop.sql"
+   python "stage4\week17\02_脚本\check_restock_loop.py"
+   ```
+   **预期：批次 1 失败（53199，补货单 0/流水 0/失败反馈 10）、批次 2 成功（4 商品 57 件）、批次 3 成功但实入 0（命中幂等）；20 项 PASS；对账 57 = 57 = 57，库存 385 + 57 = 442**。
+7. **口径与取整的约定**（复现时最容易被忽略、也最容易算错的地方）：预测值是小数，补货用 `CEIL` 向上取整后与安全库存相加，再减实时库存、取非负；分析库自带的 `suggest_qty` 只作参考列 `suggest_qty_pred` 落库，不参与计算，差异写进 `reason`。
 
 ## 七、各周文档索引
 
