@@ -61,6 +61,11 @@ def main():
         actual_te = [r["qty"] for r in te]
         mae, rmse, _ = tp.metrics([float(a) for a in actual_te], pred_te)
 
+        # 训练段自身的拟合误差（in-sample）：和测试段放一起才是“有没有过拟合”的证据
+        pred_tr = [max(0.0, tp.dot(beta_eval, x)) for x in Xtr]
+        actual_tr = [r["qty"] for r in tr]
+        mae_tr, rmse_tr, _ = tp.metrics([float(a) for a in actual_tr], pred_tr)
+
         Xall = [tp.feature_vector(r["dow"], r["is_weekend"], r["is_holiday"], r["is_promo"], r["lag1"], r["ma7"]) for r in pr]
         beta_full = tp.solve_normal_equations(Xall, [float(r["qty"]) for r in pr], tp.DEFAULT_RIDGE)
         last7 = [r["qty"] for r in pr[-7:]]
@@ -74,6 +79,8 @@ def main():
         info[pid] = {
             "name": pr[0]["product_name"], "te_dates": [r["cal_date"] for r in te],
             "actual": actual_te, "pred": pred_te, "mae": mae, "rmse": rmse,
+            "actual_tr": actual_tr, "pred_tr": pred_tr, "mae_tr": mae_tr, "rmse_tr": rmse_tr,
+            "beta": beta_eval,
             "base1": sum(abs(r["qty"] - r["lag1"]) for r in te) / len(te),
             "base7": sum(abs(r["qty"] - r["ma7"]) for r in te) / len(te),
             "stock": pr[-1]["end_qty"], "safety": pr[-1]["min_threshold"],
@@ -167,8 +174,216 @@ def main():
     fig.savefig(p3, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
-    for p in (p1, p2, p3):
+    p_all = [p1, p2, p3]
+    p_all += draw_fig4_split(info, products, dates, train_end)
+    p_all += draw_fig5_train_vs_test(info, products)
+    p_all += draw_fig6_residual_by_day(info, products)
+    p_all += draw_fig7_residual_hist(info, products)
+    p_all += draw_fig8_coef(info, products)
+    p_all += draw_fig9_scatter(info, products)
+
+    for p in p_all:
         print(f"saved {p.name} ({p.stat().st_size / 1024:.1f} KB)")
+
+
+# ---------------------------------------------------------------- 图 4
+def draw_fig4_split(info, products, dates, train_end):
+    """数据集怎么切：训练段 / 测试段 / 预测日，以及特征只能往前看。"""
+    d0, d1 = dates[0], dates[-1]
+    nd = d1 + timedelta(days=1)
+    n_prod = len(products)
+    train_days = sum(1 for d in dates if d <= train_end)
+    test_days = len(dates) - train_days
+    # 真正进模型的是“lag1 与 ma7 都齐”的那几天，比日历天数少 7 天
+    usable_tr = len(info[products[0]]["actual_tr"])
+    usable_te = len(info[products[0]]["actual"])
+
+    fig, ax = plt.subplots(figsize=(10.2, 3.2))
+    ax.set_xlim(-0.6, len(dates) + 6.2)
+    ax.set_ylim(-0.55, 2.75)
+    ax.axis("off")
+    ax.add_patch(plt.Rectangle((0, 0.55), train_days, 0.8, facecolor="#d7e3f4", edgecolor="#7f8c8d", lw=.8))
+    ax.add_patch(plt.Rectangle((train_days, 0.55), test_days, 0.8, facecolor="#fde2c8", edgecolor="#7f8c8d", lw=.8))
+    ax.text(train_days / 2, 0.95,
+            f"训练段 {train_days} 天 · {train_days * n_prod} 行\n其中特征齐全、真正参与拟合的 {usable_tr} 天 · {usable_tr * n_prod} 行",
+            ha="center", va="center", fontsize=8.8, color="#1a3d6d")
+    ax.text(train_days + test_days / 2, 0.95, f"测试段\n{usable_te} 天 · {usable_te * n_prod} 行",
+            ha="center", va="center", fontsize=8.4, color="#8a4b00")
+
+    # 预测日：测试段之后的那一天，用一条竖虚线挂在时间轴上
+    x_pred = len(dates) + 0.6
+    ax.plot([x_pred, x_pred], [0.42, 1.9], color="#c0392b", lw=.9, ls=":")
+    ax.plot([x_pred], [2.0], marker="*", ms=14, color="#c0392b")
+    ax.text(x_pred + 0.18, 1.72, f"预测日\n{nd}", ha="left", va="center", fontsize=8, color="#c0392b")
+
+    # 时间轴刻度
+    ax.plot([0, len(dates)], [0.42, 0.42], color="#555", lw=.9)
+    ax.text(0, 0.12, f"{d0}", fontsize=8, ha="left")
+    ax.text(train_days, 0.12, f"train_end\n{train_end}", fontsize=7.6, ha="center", color="#555")
+    ax.text(len(dates), 0.12, f"{d1}", fontsize=8, ha="center", color="#555")
+    ax.plot([train_days, train_days], [0.42, 1.35], color="#555", lw=.8, ls="--")
+
+    # 特征窗口说明
+    ax.annotate("", xy=(len(dates) - 0.25, 2.3), xytext=(len(dates) - 1.5, 2.3),
+                arrowprops=dict(arrowstyle="-|>", color="#1a73e8", lw=1.1))
+    ax.text(len(dates) - 1.6, 2.48, "特征 qty_lag1（t−1）、qty_ma7（t−7…t−1）只向前取数，预测日的销量从不进模型",
+            fontsize=8.2, color="#1a73e8", ha="right")
+    ax.set_title("图 4　数据集按时间切分：训练段拟合、测试段留出评价、预测日只用已知日历特征", fontsize=10)
+    fig.tight_layout()
+    p = OUT / "图4_数据切分.png"
+    fig.savefig(p, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return [p]
+
+
+# ---------------------------------------------------------------- 图 5
+def draw_fig5_train_vs_test(info, products):
+    """训练段拟合误差 vs 测试段误差：两者接近说明没有把训练集背下来。"""
+    fig, ax = plt.subplots(figsize=(10.6, 4.0))
+    w = 0.34
+    xs = list(range(len(products)))
+    tr = [info[p]["mae_tr"] for p in products]
+    te = [info[p]["mae"] for p in products]
+    ax.bar([x - w / 2 for x in xs], tr, w, color="#9ecae1", label="训练段 MAE（in-sample）")
+    ax.bar([x + w / 2 for x in xs], te, w, color="#1a73e8", label="测试段 MAE（out-of-sample）")
+    for x, a, b in zip(xs, tr, te):
+        ax.text(x - w / 2, a + .04, f"{a:.2f}", ha="center", fontsize=7.2, color="#2c3e50")
+        ax.text(x + w / 2, b + .04, f"{b:.2f}", ha="center", fontsize=7.2, color="#1a3d6d")
+    ax.axhline(sum(tr) / len(tr), color="#6baed6", ls=":", lw=.9)
+    ax.axhline(sum(te) / len(te), color="#1a73e8", ls=":", lw=.9)
+    ax.set_xticks(xs)
+    ax.set_xticklabels([f"{p}\n{short(info[p]['name'])}" for p in products], fontsize=8)
+    ax.set_ylabel("MAE（件）", fontsize=9)
+    ax.grid(axis="y", alpha=.25, lw=.6)
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+    ax.legend(fontsize=8, frameon=False, loc="upper right")
+    n_close = sum(1 for a, b in zip(tr, te) if abs(b - a) <= 0.4)
+    worst = max(products, key=lambda q: info[q]["mae"] - info[q]["mae_tr"])
+    ax.set_title(f"图 5　训练段与测试段误差对照：平均 {sum(tr)/len(tr):.2f} vs {sum(te)/len(te):.2f} 件；"
+                 f"{n_close}/10 个商品两段差距 ≤ 0.4 件，偏差最大的是 {worst}", fontsize=10)
+    fig.tight_layout()
+    p = OUT / "图5_训练与测试MAE.png"
+    fig.savefig(p, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return [p]
+
+
+# ---------------------------------------------------------------- 图 6
+def draw_fig6_residual_by_day(info, products):
+    """测试集逐日残差（预测 − 实际）：看误差是集中在某几天，还是每天都有。"""
+    days = len(info[products[0]]["actual"])
+    fig, ax = plt.subplots(figsize=(9.4, 4.0))
+    for k, pid in enumerate(products):
+        res = [p - a for p, a in zip(info[pid]["pred"], info[pid]["actual"])]
+        ax.plot(range(1, days + 1), res, color="#b0b7c3", lw=.9, marker="o", ms=2.2, alpha=.85)
+    mean_res = []
+    for i in range(days):
+        vals = [info[pid]["pred"][i] - info[pid]["actual"][i] for pid in products]
+        mean_res.append(sum(vals) / len(vals))
+    ax.plot(range(1, days + 1), mean_res, color="#c0392b", lw=1.8, marker="s", ms=3.4, label="当日 10 商品平均残差")
+    ax.axhline(0, color="#2c3e50", lw=.9)
+    ax.set_xticks([1, 4, 7, 10, 14])
+    ax.set_xlabel(f"测试集第 n 天（{info[products[0]]['te_dates'][0]} ~ {info[products[0]]['te_dates'][-1]}）", fontsize=9)
+    ax.set_ylabel("残差 = 预测 − 实际（件）", fontsize=9)
+    ax.grid(alpha=.25, lw=.6)
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+    ax.legend(fontsize=8, frameon=False, loc="lower right")
+    mx = max(abs(info[q]["pred"][i] - info[q]["actual"][i]) for q in products for i in range(days))
+    worst_day = max(range(days), key=lambda i: abs(mean_res[i]))
+    ax.set_title(f"图 6　测试集逐日残差：单点最大 {mx:.0f} 件，按天平均后落在 {min(mean_res):+.1f} ~ {max(mean_res):+.1f} 件"
+                 f"（偏差最大是第 {worst_day + 1} 天）", fontsize=10)
+    fig.tight_layout()
+    p = OUT / "图6_逐日残差.png"
+    fig.savefig(p, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return [p]
+
+
+# ---------------------------------------------------------------- 图 7
+def draw_fig7_residual_hist(info, products):
+    """140 个测试点的残差分布，标出平均偏差（系统性高估/低估）。"""
+    res = []
+    for pid in products:
+        res += [p - a for p, a in zip(info[pid]["pred"], info[pid]["actual"])]
+    bias = sum(res) / len(res)
+    mae = sum(abs(r) for r in res) / len(res)
+    fig, ax = plt.subplots(figsize=(8.6, 4.0))
+    ax.hist(res, bins=18, color="#9ecae1", edgecolor="white")
+    ax.axvline(0, color="#2c3e50", lw=1.0)
+    ax.axvline(bias, color="#c0392b", lw=1.4, ls="--")
+    ax.text(bias, ax.get_ylim()[1] * .92, f" 平均偏差 {bias:+.2f} 件", color="#c0392b", fontsize=8.4, ha="left")
+    ax.set_xlabel("残差 = 预测 − 实际（件）", fontsize=9)
+    ax.set_ylabel("测试点个数", fontsize=9)
+    ax.grid(axis="y", alpha=.25, lw=.6)
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+    pos = sum(1 for r in res if r > 0)
+    ax.set_title(f"图 7　{len(res)} 个测试点残差分布：平均偏差 {bias:+.2f} 件，MAE {mae:.2f} 件，"
+                 f"高估 {pos} 点 / 低估 {len(res) - pos} 点", fontsize=10)
+    fig.tight_layout()
+    p = OUT / "图7_残差分布.png"
+    fig.savefig(p, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return [p]
+
+
+# ---------------------------------------------------------------- 图 8
+def draw_fig8_coef(info, products):
+    """周末 / 节假日 / 促销三个哑变量的系数：模型到底把“周末多卖”学成了多少。"""
+    idx = {"周末": 5, "节假日": 6, "促销": 7}
+    fig, ax = plt.subplots(figsize=(10.4, 4.0))
+    w = .26
+    xs = list(range(len(products)))
+    for k, (lab, i) in enumerate(idx.items()):
+        vals = [info[p]["beta"][i] for p in products]
+        ax.bar([x + (k - 1) * w for x in xs], vals, w, label=f"系数 {lab}", color=["#1a73e8", "#e8710a", "#27ae60"][k])
+    ax.axhline(0, color="#2c3e50", lw=.9)
+    ax.set_xticks(xs)
+    ax.set_xticklabels([f"{p}\n{short(info[p]['name'])}" for p in products], fontsize=8)
+    ax.set_ylabel("系数值（件）", fontsize=8.6, labelpad=8)
+    ax.grid(axis="y", alpha=.25, lw=.6)
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+    ax.legend(fontsize=8, frameon=False, loc="upper right")
+    cnt = {lab: sum(1 for q in products if info[q]["beta"][i] > 0) for lab, i in idx.items()}
+    ax.set_title("图 8　周末/节假日/促销的回归系数（基准组 = 周一、非节假日、非促销；括号内为系数为正的商品数）："
+                 f"周末 {cnt['周末']}/10、节假日 {cnt['节假日']}/10、促销 {cnt['促销']}/10", fontsize=10)
+    fig.tight_layout()
+    p = OUT / "图8_日历系数.png"
+    fig.savefig(p, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return [p]
+
+
+# ---------------------------------------------------------------- 图 9
+def draw_fig9_scatter(info, products):
+    """预测 vs 实际散点（140 点）：点越贴 45° 线越准。"""
+    fig, ax = plt.subplots(figsize=(6.4, 5.6))
+    all_p, all_a = [], []
+    for pid in products:
+        ax.scatter(info[pid]["actual"], info[pid]["pred"], s=26, alpha=.75, label=f"{pid} {short(info[pid]['name'])}")
+    for pid in products:
+        all_a += info[pid]["actual"]
+        all_p += info[pid]["pred"]
+    hi = max(all_a + all_p) + 2
+    ax.plot([0, hi], [0, hi], color="#2c3e50", lw=1.0, ls="--", label="完美预测 y = x")
+    mae, rmse, r2 = tp.metrics([float(v) for v in all_a], all_p)
+    ax.set_xlim(0, hi)
+    ax.set_ylim(0, hi)
+    ax.set_xlabel("实际销量（件）", fontsize=9)
+    ax.set_ylabel("预测销量（件）", fontsize=9)
+    ax.grid(alpha=.25, lw=.6)
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+    ax.legend(fontsize=6.6, frameon=False, loc="upper left", ncol=2)
+    ax.set_title(f"图 9　测试集预测 vs 实际（{len(all_a)} 点）：MAE {mae:.2f} / RMSE {rmse:.2f} / R² {r2:.2f}", fontsize=10)
+    fig.tight_layout()
+    p = OUT / "图9_预测实际散点.png"
+    fig.savefig(p, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return [p]
 
 
 if __name__ == "__main__":
