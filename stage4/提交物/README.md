@@ -37,6 +37,9 @@
 | 字符集 | Windows 终端需 `chcp 65001` 或 `[Console]::OutputEncoding=[Text.Encoding]::UTF8`；`sqlcmd` 统一带 `-f 65001` |
 | 依赖库 | `retail_store`（业务库）、`retail_ml`（分析库），同一实例内可跨库查询 |
 
+> 下表是 Windows 上的原始环境；非 Windows（Linux + SQL Server 2022 + `pwsh`）的复现步骤与实测结果见仓库根目录 `README.md` 的「在 Linux 云主机上复现」一节，脚本已做跨平台处理。
+
+
 两个库为什么分开：`retail_store` 是第 10—14 周实验的固定基线（orders 10 行、order_item 20 行），塞进近 2000 单会让前面几周的实验全部无法复现；合成业务数据与模型表放 `retail_ml`，互不干扰。第 17 周的补货过程跨库读预测结果。
 
 ## 三、目录结构

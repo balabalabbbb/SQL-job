@@ -1,9 +1,9 @@
-# ============================================================
+﻿# ============================================================
 # exp5_regression.ps1
 # 第13周 业务回归：事务正常/重复调用校验 + 双会话竞争购买 P×6
 # ============================================================
-. "$PSScriptRoot\conc_lib.ps1"
-$init = "$PSScriptRoot\00_init.sql"
+. (Join-Path $PSScriptRoot 'conc_lib.ps1')
+$init = Join-Path $PSScriptRoot '00_init.sql'
 
 # 单订单：正常提交 + 重复调用拒绝
 function Run-SingleCheck {
@@ -44,7 +44,7 @@ function Run-Competition {
     # 避免在错误号行尚未 flush 时就读取。
     [void](Wait-Until -TimeoutMs 15000 -Label '两会话结果已落盘' -Condition {
         $a = Get-SqlOut -Rec $A; $b = Get-SqlOut -Rec $B
-        ($a -match '已完成并提交|消息\s*5\d{4}') -and ($b -match '已完成并提交|消息\s*5\d{4}')
+        ($a -match '已完成并提交|消息\s*5\d{4}|不足') -and ($b -match '已完成并提交|消息\s*5\d{4}|不足')
     })
 
     # 失败方可能被触发器 51008（库存充足性检查）或存储过程 52005（条件更新行数检查）拦截，

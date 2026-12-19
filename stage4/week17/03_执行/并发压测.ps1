@@ -1,4 +1,4 @@
-<#
+﻿<#
 并发压测：验证 usp_restock_from_prediction 的 UPDLOCK, HOLDLOCK、幂等检查与唯一索引在两会话下真实生效
 
 为什么每次压测先跑一次预测：
@@ -63,11 +63,12 @@ $ErrorActionPreference = "Stop"
 $SQLCMD   = "C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\SQLCMD.EXE"
 $INSTANCE = "localhost\SQLEXPRESS"
 $HERE     = $PSScriptRoot
-$TRAIN    = Join-Path $HERE "..\..\week16\02_脚本\train_predict.py"
-$OUT      = Join-Path $HERE "..\03_结果"
+$TRAIN    = Join-Path $HERE "../../week16/02_脚本/train_predict.py"
+$OUT      = Join-Path $HERE "../03_结果"
 New-Item -ItemType Directory -Force -Path $OUT | Out-Null
 $LOG      = Join-Path $OUT "并发压测记录.txt"
-$TMP      = Join-Path $env:TEMP ("conc_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+$tmpRoot  = if ($env:TEMP) { $env:TEMP } else { [System.IO.Path]::GetTempPath() }
+$TMP      = Join-Path $tmpRoot ("conc_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $TMP | Out-Null
 
 # 带筛选索引的表做 DML 时要求这两个 SET 选项（sqlcmd 默认 OFF，否则报 1934）
@@ -89,7 +90,12 @@ function Find-Python {
     $cand += Get-ChildItem "$env:LOCALAPPDATA\Doubao\User Data\sandbox_runtime\bases\*\python\python.exe" -ErrorAction SilentlyContinue
     $cand += Get-ChildItem "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe" -ErrorAction SilentlyContinue
     if ($cand.Count -gt 0) { return $cand[0].FullName }
-    throw "找不到 python.exe，请用 -PythonExe 指定"
+    # 非 Windows（Linux/macOS）或未装到默认位置时，退回 PATH 里的 python3 / python
+    foreach ($n in @('python3','python')) {
+        $c = Get-Command $n -ErrorAction SilentlyContinue
+        if ($c) { return $c.Source }
+    }
+    throw "找不到 python，请用 -PythonExe 指定"
 }
 
 "===== 并发压测  $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') =====" | Set-Content -Path $LOG -Encoding utf8
@@ -121,7 +127,13 @@ COMMIT TRANSACTION;
 }
 
 function Start-Sql([string]$file, [string]$out) {
-    return Start-Process -FilePath $SQLCMD -ArgumentList @("-S", $INSTANCE, "-E", "-f", "65001", "-b", "-i", $file, "-o", $out) -PassThru -WindowStyle Hidden
+    $argList = @("-S", $INSTANCE, "-E", "-f", "65001", "-b", "-i", $file, "-o", $out)
+    # -WindowStyle 只在 Windows 的 PowerShell 上支持（Linux/macOS 的 pwsh 会报参数不支持）
+    $onWindows = ($PSVersionTable.PSVersion.Major -lt 6) -or $IsWindows
+    if ($onWindows) {
+        return Start-Process -FilePath $SQLCMD -ArgumentList $argList -PassThru -WindowStyle Hidden
+    }
+    return Start-Process -FilePath $SQLCMD -ArgumentList $argList -PassThru
 }
 
 # 清理上次中断可能残留的测试补货单

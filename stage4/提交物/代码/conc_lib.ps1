@@ -1,10 +1,10 @@
-# ============================================================
+﻿# ============================================================
 # conc_lib.ps1
 # 第13周 并发控制实验：双会话运行库
 # 用两个独立 sqlcmd 进程模拟 SSMS 的 A、B 查询窗口；
 # stdin 重定向实现“分步执行 + 暂停”，结果通过 sqlcmd -o 写入文件，
 # 避免 PowerShell 在线程池线程上采集 .NET 事件的 runspace 问题。
-# 用法：在各实验脚本开头  . "$PSScriptRoot\conc_lib.ps1"
+# 用法：在各实验脚本开头  . (Join-Path $PSScriptRoot 'conc_lib.ps1')
 # ============================================================
 
 $script:SqlCmd = "C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\SQLCMD.EXE"

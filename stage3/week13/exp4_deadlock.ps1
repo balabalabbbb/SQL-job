@@ -1,12 +1,12 @@
-# ============================================================
+﻿# ============================================================
 # exp4_deadlock.ps1
 # 第13周 实验4：死锁复现与按序更新改进
 # 场景A：交叉更新形成死锁，死锁监视器牺牲一个会话（错误 1205）
 # 场景B：统一按 product_id 升序访问，消除循环等待
 # 关键步骤用条件轮询等待（conc_lib 的 Wait-*），不依赖固定 sleep 时序。
 # ============================================================
-. "$PSScriptRoot\conc_lib.ps1"
-$init = "$PSScriptRoot\00_init.sql"
+. (Join-Path $PSScriptRoot 'conc_lib.ps1')
+$init = Join-Path $PSScriptRoot '00_init.sql'
 
 $blockSql = @"
 SET NOCOUNT ON;

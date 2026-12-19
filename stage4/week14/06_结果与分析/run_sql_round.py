@@ -69,7 +69,7 @@ def main() -> int:
                             "-i", str(tmp), "-W", "-s", "|", "-f", "65001"],
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
         out = (r.stdout or "") + (r.stderr or "")
-        rows = re.findall(r"\((\d+) 行受影响\)", out)
+        rows = re.findall(r"\((\d+) (?:行受影响|rows affected)\)", out)
         nrows = rows[-1] if rows else "?"
         err = "消息 " in out or r.returncode != 0
         summary.append((qid, r.returncode, nrows, "ERROR" if err else "OK"))

@@ -1,10 +1,10 @@
-# ============================================================
+﻿# ============================================================
 # exp1_lock_wait.ps1
 # 第13周 实验1：同一库存上的写入等待（阻塞）
 # 场景A：A 提交 -> P 最终 13；场景B：A 回滚 -> P 最终 15
 # ============================================================
-. "$PSScriptRoot\conc_lib.ps1"
-$init = "$PSScriptRoot\00_init.sql"
+. (Join-Path $PSScriptRoot 'conc_lib.ps1')
+$init = Join-Path $PSScriptRoot '00_init.sql'
 
 $blockSql = @"
 SET NOCOUNT ON;

@@ -1,11 +1,11 @@
-# ============================================================
+﻿# ============================================================
 # exp2_dirty_read.ps1
 # 第13周 实验2：脏读（READ UNCOMMITTED）与已提交读（READ COMMITTED）对照
 # 本库 READ_COMMITTED_SNAPSHOT = 0（关闭），READ COMMITTED 采用传统锁。
 # 列别名使用英文，避免输出文件解析歧义。
 # ============================================================
-. "$PSScriptRoot\conc_lib.ps1"
-$init = "$PSScriptRoot\00_init.sql"
+. (Join-Path $PSScriptRoot 'conc_lib.ps1')
+$init = Join-Path $PSScriptRoot '00_init.sql'
 
 $blockSql = @"
 SET NOCOUNT ON;

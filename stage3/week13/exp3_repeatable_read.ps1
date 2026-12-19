@@ -1,9 +1,9 @@
-# ============================================================
+﻿# ============================================================
 # exp3_repeatable_read.ps1
 # 第13周 实验3：不可重复读（READ COMMITTED）与可重复读（REPEATABLE READ）对照
 # ============================================================
-. "$PSScriptRoot\conc_lib.ps1"
-$init = "$PSScriptRoot\00_init.sql"
+. (Join-Path $PSScriptRoot 'conc_lib.ps1')
+$init = Join-Path $PSScriptRoot '00_init.sql'
 
 $blockSql = @"
 SET NOCOUNT ON;

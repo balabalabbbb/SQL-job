@@ -1,10 +1,10 @@
-# ============================================================
+﻿# ============================================================
 # conc_lib.ps1
 # 第13周 并发控制实验：双会话运行库
 # 用两个独立 sqlcmd 进程模拟 SSMS 的 A、B 查询窗口；
 # stdin 重定向实现“分步执行 + 暂停”，结果通过 sqlcmd -o 写入文件，
 # 避免 PowerShell 在线程池线程上采集 .NET 事件的 runspace 问题。
-# 用法：在各实验脚本开头  . "$PSScriptRoot\conc_lib.ps1"
+# 用法：在各实验脚本开头  . (Join-Path $PSScriptRoot 'conc_lib.ps1')
 # ============================================================
 
 $script:SqlCmd = "C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\SQLCMD.EXE"
@@ -91,7 +91,15 @@ function Invoke-Monitor {
 # 重置基线
 function Reset-Baseline {
     param([string]$InitPath)
-    & $script:SqlCmd -S $script:Server -E -d retail_store -i $InitPath 2>&1 | Out-Null
+    # 重试 + 校验：00_init 若被上一场景残留会话挡住，会静默不生效，
+    # 导致后续断言拿错基线（Linux/Windows 都可能偶发），这里必须确认真的回到 10/8
+    for ($i = 1; $i -le 3; $i++) {
+        & $script:SqlCmd -S $script:Server -E -d retail_store -i $InitPath 2>&1 | Out-Null
+        Start-Sleep -Milliseconds 300
+        if ((Get-Qty 'P') -eq 10 -and (Get-Qty 'Q') -eq 8) { return }
+        Start-Sleep -Milliseconds 700
+    }
+    throw "Reset-Baseline 失败：执行 00_init 后 P/Q 未回到 10/8"
 }
 
 # 查询某商品当前库存（监控连接，默认已提交读）

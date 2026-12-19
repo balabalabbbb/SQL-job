@@ -252,4 +252,25 @@ python3 stage4/week17/02_脚本/check_restock_loop.py
 1. **建库必须带中文排序规则**：`CREATE DATABASE retail_store COLLATE Chinese_PRC_CI_AS;`。SQL Server on Linux 默认 `SQL_Latin1_General_CP1_CI_AS`，不加这一句商品名整列变成 `?????`。
 2. **`-E` 集成认证不可用**：换成 `-U sa -P <密码> -C`（`-C` = 信任自签证书）。
 3. **脚本里的 sqlcmd 路径**先找 Windows ODBC 目录、找不到再退回 `PATH`，把 `/opt/mssql-tools18/bin` 加进 `PATH` 即可。
-4. **三个 PowerShell 脚本**（第 13 周 `exp*.ps1`、第 17 周 `并发压测.ps1`、`register_daily_job.ps1`）依赖 Windows，Linux 上需装 `pwsh` 或按同名 `.sql` 手工并发执行。
+4. **PowerShell 脚本**（第 13 周 `exp*.ps1`、第 17 周 `并发压测.ps1`）已改成跨平台写法：`Join-Path` 载入同目录文件、`-WindowStyle` 只在 Windows 传、临时目录走 `[IO.Path]::GetTempPath()`、Python 查找回退到 `python3`。装 `pwsh` 后可直接在 Linux 执行。
+
+### 2026-12-19 在 Linux 上的实测结果
+
+环境：Ubuntu 22.04 + SQL Server 2022 Developer + `mssql-tools18` + PowerShell 7 + OpenJDK 17 + Maven 3.6.3。
+
+| 环节 | 命令 | 实测结果 |
+| --- | --- | --- |
+| 第 13 周并发实验 | `pwsh -File stage3/week13/exp1_lock_wait.ps1` 至 `exp5_regression.ps1` | exp1 提交场景 P=13、回滚场景 P=15，与预期一致；exp2 已提交读读不到未提交值；exp3 可重复读被拦；exp4 先复现 1205 死锁，改按 P→Q 顺序后两会话都提交；exp5 双会话同抢 P×6 只成一单（P=4） |
+| 第 13 周收尾 | `sqlcmd -i stage3/week13/99_cleanup.sql` | 测试数据清理完成 |
+| 第 14 周两轮 SQL 执行 | `python3 stage4/week14/06_结果与分析/run_sql_round.py 1`、`... 2 --overwrite` | 两轮各 14/14 可执行，第二轮 Q03 由 0 行变 6 行 |
+| 第 17 周四场景与闭环 | `test_loop.sql` → `check_restock_loop.py` | 库存 385→440，补货 4 商品 55 件，20/20 PASS |
+| 第 17 周并发压测 | `pwsh -File "stage4/week17/03_执行/并发压测.ps1"` | 24 项断言全 PASS（A1-A2、B1-B3、C1-C4、D1-D3、R1-R3） |
+| Spring Boot 集成测试 | `cd stage2/week7-9; mvn test` | 20/20 通过 |
+
+这一轮又修了 5 处“Windows 上不暴露、Linux 上必现”的问题：
+
+1. 第 13 周脚本用 `"$PSScriptRoot\00_init.sql"` 拼路径，Linux 下反斜杠不是分隔符，初始化文件永远加载失败 → 全部改成 `Join-Path`。
+2. `Reset-Baseline` 只调一次并把输出丢掉，重置失败时后续断言直接跑偏 → 改成重试 + 校验 P/Q 回到 10/8，失败即抛错。
+3. `exp5` 的“结果落盘”判定只认“已完成并提交 / 消息 5xxxx”，漏了“不足”这行提示 → 补进正则。
+4. 第 17 周压测写死 `..\..\week16\...`、`$env:TEMP`、`Start-Process -WindowStyle`（Linux 的 pwsh 不支持该参数）、只找 `python.exe` → 改成跨平台写法。
+5. 第 14 周 `run_sql_round.py` 只认中文“行受影响”，英文实例统计不到行数 → 正则兼容 `rows affected`；员工初始密码哈希是占位值，导致 `mvn test` 登录返回 401 → 种子数据换成真正对应 `Manager@123` 的 bcrypt 哈希。

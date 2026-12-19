@@ -1,4 +1,4 @@
--- ============================================================
+﻿-- ============================================================
 -- 03_insert_sample_data.sql
 -- 小卖部管理系统 - 样例数据插入脚本 (SQL Server 版本)
 -- ============================================================
@@ -47,9 +47,9 @@ INSERT INTO member (member_id, member_name, phone, register_time, points_balance
 SET IDENTITY_INSERT employee ON;
 
 INSERT INTO employee (employee_id, employee_name, position, login_account, login_password, phone, hire_date, employee_status, last_login_time) VALUES
-(1, '赵店长', '店长', 'manager01', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', '13600136001', '2024-09-01', '在职', '2026-09-15 08:00:00'),
-(2, '钱店员', '店员', 'cashier01', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', '13500135002', '2025-03-15', '在职', '2026-09-15 07:55:00'),
-(3, '孙店员', '店员', 'cashier02', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', '13400134003', '2026-06-01', '休假', '2026-09-10 18:00:00');
+(1, '赵店长', '店长', 'manager01', '$2a$10$OwijbMpSnlhqN6XP6W583urbuW1liXsOtP9WhFHGeFggT0XAM1A6q', '13600136001', '2024-09-01', '在职', '2026-09-15 08:00:00'),
+(2, '钱店员', '店员', 'cashier01', '$2a$10$OwijbMpSnlhqN6XP6W583urbuW1liXsOtP9WhFHGeFggT0XAM1A6q', '13500135002', '2025-03-15', '在职', '2026-09-15 07:55:00'),
+(3, '孙店员', '店员', 'cashier02', '$2a$10$OwijbMpSnlhqN6XP6W583urbuW1liXsOtP9WhFHGeFggT0XAM1A6q', '13400134003', '2026-06-01', '休假', '2026-09-10 18:00:00');
 
 SET IDENTITY_INSERT employee OFF;
 
