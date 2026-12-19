@@ -1,4 +1,4 @@
--- 本脚本会写 restock_order；该表上有筛选唯一索引 UX_restock_pred_run_product，
+﻿-- 本脚本会写 restock_order；该表上有筛选唯一索引 UX_restock_pred_run_product，
 -- 带筛选索引的表在做 INSERT/UPDATE/DELETE 时要求 QUOTED_IDENTIFIER / ANSI_NULLS 为 ON
 -- （sqlcmd 默认 OFF，否则报 1934）。下面两行必须在 DML 之前的批中执行。
 SET QUOTED_IDENTIFIER ON;
@@ -31,7 +31,9 @@ DELETE FROM dbo.inventory_adjustment WHERE reason LIKE N'并发压测%';
 /* 第 10/12 周演示留下的“销售出库 / 人工补货入库”流水：它们的效果已被下面的
    “库存直接写回基线”覆盖，若继续留在这张表里会让 C6 的“合计 = 基线 + 补货 + 其他调整”
    差 3 件和 10 件。这两条流水的历史证据在第 10/12 周自己的执行结果里，这里清掉不影响它们。 */
-DELETE FROM dbo.inventory_adjustment WHERE reason IN (N'销售出库', N'补货入库');
+DELETE FROM dbo.inventory_adjustment WHERE reason IN (N'销售出库', N'补货入库', N'盘点调整');
+/* 第 10 周 P14“连续两次 +1”用例留下的“盘点调整”流水：库存已被本脚本写回基线，
+   这些流水不再对应任何实际库存变化，留着会让 C6 的合计多算 2 件。 */
 
 /* 2. 库存回到基线 */
 UPDATE dbo.inventory SET quantity = v.q, last_updated = SYSDATETIME(), last_updated_by = 1

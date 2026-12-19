@@ -9,7 +9,8 @@ USE retail_ml;
 GO
 SET NOCOUNT ON;
 
-DECLARE @start date = '2026-09-11', @end date = '2026-12-09', @train_end date = '2026-11-25';
+-- v2 口径（当前交付）：窗口延到 2026-12-17，训练截止 2026-12-03
+DECLARE @start date = '2026-09-11', @end date = '2026-12-17', @train_end date = '2026-12-03';
 
 SELECT 检查项, 期望值, 实际值,
        CASE WHEN 实际值 = 期望值 THEN 'PASS' ELSE 'FAIL' END AS 结论

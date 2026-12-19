@@ -222,3 +222,34 @@ SQL-job/
 | 阶段报告插图（35 张，文件名即图号） | `stage4/提交物/阶段报告_图/` |
 | 组内分工 / ai_log | `stage4/提交物/组内分工.md`、`ai_log.md` |
 | 第 17 周补货闭环（不在提交物内，证据留在周目录） | `stage4/week17/` |
+
+## 在 Linux 云主机上复现（2026-12-19 实测）
+
+非 Windows 环境只需 SQL Server 引擎 + `sqlcmd`，脚本本身不用改。已在 Ubuntu 22.04 + SQL Server 2022（Developer）上从零跑通全链。
+
+```bash
+sudo apt-get install -y mssql-server mssql-tools18 unixodbc-dev
+sudo -u mssql ACCEPT_EULA=Y MSSQL_SA_PASSWORD='你的密码' MSSQL_PID=Developer /opt/mssql/bin/sqlservr &
+
+S="sqlcmd -S localhost -U sa -P 你的密码 -C"
+$S -i stage1/sql/01_create_database.sql      # 建库（已指定 Chinese_PRC_CI_AS）
+$S -i stage1/sql/02_create_tables.sql
+$S -i stage1/sql/03_insert_sample_data.sql
+$S -i fixes/00_prepare.sql                   # retail_app 登录/用户
+$S -i stage2/week6/migration.sql
+$S -i fixes/week6_view_fix.sql               # migration 里 4 个 ALTER VIEW 需单独批次
+$S -i stage4/week15/01_建库与数据生成/01_schema_retail_ml.sql
+python3 stage4/week15/01_建库与数据生成/02_gen_synthetic_orders.py --end 2026-12-17 --out /tmp/load_v2.sql
+$S -i /tmp/load_v2.sql
+$S -i stage4/week15/02_特征数据集/feature_dataset_v2.sql
+python3 stage4/week15/02_特征数据集/export_dataset.py
+python3 stage4/week16/02_脚本/train_predict.py
+python3 stage4/week17/02_脚本/check_restock_loop.py
+```
+
+四个只在非 Windows 环境才踩到的点：
+
+1. **建库必须带中文排序规则**：`CREATE DATABASE retail_store COLLATE Chinese_PRC_CI_AS;`。SQL Server on Linux 默认 `SQL_Latin1_General_CP1_CI_AS`，不加这一句商品名整列变成 `?????`。
+2. **`-E` 集成认证不可用**：换成 `-U sa -P <密码> -C`（`-C` = 信任自签证书）。
+3. **脚本里的 sqlcmd 路径**先找 Windows ODBC 目录、找不到再退回 `PATH`，把 `/opt/mssql-tools18/bin` 加进 `PATH` 即可。
+4. **三个 PowerShell 脚本**（第 13 周 `exp*.ps1`、第 17 周 `并发压测.ps1`、`register_daily_job.ps1`）依赖 Windows，Linux 上需装 `pwsh` 或按同名 `.sql` 手工并发执行。

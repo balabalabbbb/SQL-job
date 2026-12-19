@@ -14,8 +14,9 @@
 -- 创建数据库
 IF NOT EXISTS (SELECT name FROM sys.databases WHERE name = 'retail_store')
 BEGIN
-    CREATE DATABASE retail_store;
+    CREATE DATABASE retail_store COLLATE Chinese_PRC_CI_AS;
 END
+GO
 
 -- 选择使用该数据库
 USE retail_store;

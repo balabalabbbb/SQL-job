@@ -1,4 +1,4 @@
-/* ============================================================================
+﻿/* ============================================================================
    第 17 周：预测驱动的补货闭环 —— 表结构与视图
    库：retail_store（第三阶段的交易库），跨库读取 retail_ml（第 15/16 周的分析库）
    执行：sqlcmd -S localhost\SQLEXPRESS -E -i 01_建表\01_loop_schema.sql -f 65001
@@ -23,6 +23,13 @@
    ========================================================================== */
 
 USE retail_store;
+GO
+
+/* 本脚本要建筛选唯一索引（UX_restock_pred_run_product），
+   筛选索引要求会话级 QUOTED_IDENTIFIER / ANSI_NULLS 为 ON，否则报
+   “CREATE INDEX failed because the following SET options have incorrect settings” */
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
 GO
 
 /* ---------------------------------------------------------------- 1. 补货单加预测运行号 */

@@ -14,11 +14,14 @@ CSV 用 utf-8-sig（带 BOM），Excel 直接双击打开不乱码；空值写�
 """
 import argparse
 import csv
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 SQLCMD = r"C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\SQLCMD.EXE"
+if not os.path.exists(SQLCMD):      # 非 Windows 或未装 ODBC 客户端时退回 PATH 里的 sqlcmd
+    SQLCMD = "sqlcmd"
 INSTANCE = r"localhost\SQLEXPRESS"
 DB = "retail_ml"
 

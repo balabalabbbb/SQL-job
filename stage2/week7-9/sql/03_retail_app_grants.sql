@@ -1,4 +1,4 @@
--- ============================================================
+﻿-- ============================================================
 -- 03_retail_app_grants.sql
 -- 应用账号 retail_app 的最小必要权限（只授 DML + 必要 EXECUTE，不授任何 DDL）
 -- ------------------------------------------------------------
@@ -26,7 +26,8 @@ GRANT SELECT ON dbo.member             TO retail_app;
 GRANT SELECT ON dbo.employee           TO retail_app;
 GRANT SELECT ON dbo.order_item         TO retail_app;
 GRANT SELECT ON dbo.orders             TO retail_app;
-GRANT SELECT ON dbo.inventory_adjustment TO retail_app;
+IF OBJECT_ID('dbo.inventory_adjustment') IS NOT NULL
+    GRANT SELECT ON dbo.inventory_adjustment TO retail_app;
 
 -- 写入（商品 CRUD、库存扣减/返还、订单与明细、会员积分）
 GRANT INSERT, UPDATE, DELETE ON dbo.product  TO retail_app;
@@ -37,11 +38,16 @@ GRANT UPDATE ON dbo.member                   TO retail_app;
 
 -- 编号与数据库程序对象
 GRANT UPDATE ON OBJECT::dbo.seq_order_no TO retail_app;
-GRANT EXECUTE ON dbo.usp_sales_statistics TO retail_app;
-GRANT EXECUTE ON dbo.usp_adjust_inventory TO retail_app;
-GRANT SELECT ON dbo.fn_sales_summary TO retail_app;
-GRANT EXECUTE ON dbo.fn_discount_rate TO retail_app;
-GRANT EXECUTE ON dbo.fn_discount_amount TO retail_app;
+IF OBJECT_ID('dbo.usp_sales_statistics') IS NOT NULL
+    GRANT EXECUTE ON dbo.usp_sales_statistics TO retail_app;
+IF OBJECT_ID('dbo.usp_adjust_inventory') IS NOT NULL
+    GRANT EXECUTE ON dbo.usp_adjust_inventory TO retail_app;
+IF OBJECT_ID('dbo.fn_sales_summary') IS NOT NULL
+    GRANT SELECT ON dbo.fn_sales_summary TO retail_app;
+IF OBJECT_ID('dbo.fn_discount_rate') IS NOT NULL
+    GRANT EXECUTE ON dbo.fn_discount_rate TO retail_app;
+IF OBJECT_ID('dbo.fn_discount_amount') IS NOT NULL
+    GRANT EXECUTE ON dbo.fn_discount_amount TO retail_app;
 GO
 
 -- 校验：列出零售应用账号当前持有的对象权限

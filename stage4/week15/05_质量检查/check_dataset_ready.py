@@ -35,7 +35,7 @@ PROFILES = {
 
 parser = argparse.ArgumentParser(description="第 15 周数据集就绪检查（只看 CSV）")
 parser.add_argument("--data-dir", default=str(BASE / "03_数据文件"), help="CSV 所在目录")
-parser.add_argument("--profile", default="v1", choices=sorted(PROFILES), help="口径版本")
+parser.add_argument("--profile", default="v2", choices=sorted(PROFILES), help="口径版本")
 args = parser.parse_args()
 DATA = Path(args.data_dir).resolve()
 P = PROFILES[args.profile]
