@@ -353,8 +353,8 @@ FROM dbo.inventory_adjustment ORDER BY adjustment_id;""")
 
 # ---------------------------------------------------------------- 图 7
 def draw_fig7_concurrency():
-    """并发压测的时序：X 持锁 8 秒，Y 在 3 秒时进来、被挡 5.16 秒才拿到锁。"""
-    HOLD, START_Y, WAIT_Y = 8.0, 3.0, 5.16
+    """并发压测的时序：X 持锁 8 秒，Y 在 3 秒时进来、被挡 5.45 秒才拿到锁。"""
+    HOLD, START_Y, WAIT_Y = 8.0, 3.0, 5.45
     fig, ax = plt.subplots(figsize=(9.2, 3.6), dpi=200)
     fig.subplots_adjust(left=0.36, right=0.97, top=0.86, bottom=0.14)
     bars = [("会话 X\nUPDLOCK, HOLDLOCK 读 P0004", 0.0, HOLD, "#8e9aaf"),
@@ -373,12 +373,12 @@ def draw_fig7_concurrency():
     ax.text(HOLD + 0.1, 2.52, "X 提交、释放锁", ha="left", va="center", fontsize=7.4, color="#7f8c8d")
     ax.annotate("", xy=(START_Y + WAIT_Y, -0.34), xytext=(START_Y, -0.34),
                 arrowprops=dict(arrowstyle="<|-|>", color="#c0392b", lw=1.1))
-    ax.text(START_Y + WAIT_Y / 2, -0.58, f"实测等待 {WAIT_Y:.2f}s（≈ X 剩余持锁 5.00s + 调度开销）",
+    ax.text(START_Y + WAIT_Y / 2, -0.58, f"实测等待 {WAIT_Y:.2f}s（≈ X 剩余持锁 5.00s + 调度与取数开销）",
             ha="center", va="center", fontsize=7.6, color="#c0392b")
     ax.grid(axis="x", linestyle=":", alpha=0.4)
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
-    ax.set_title("图7 并发压测时序：UPDLOCK 不是写着好看，Y 真的被挡了 5.16 秒", fontsize=9.5, pad=10)
+    ax.set_title("图7 并发压测时序：UPDLOCK 不是写着好看，Y 真的被挡了 5.45 秒", fontsize=9.5, pad=10)
     fig.tight_layout()
     fig.savefig(OUT / "图7_并发压测时序.png", bbox_inches="tight")
     plt.close(fig)
