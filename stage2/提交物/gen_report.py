@@ -7,10 +7,11 @@ from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 import os
+from pathlib import Path
 
-BASE = r"C:\Users\lenovo\Doubao\chats\2026-09-11\new-chat-1\SQL-job\stage2"
+BASE = str(Path(__file__).resolve().parents[1])   # stage2/
 SHOTS = os.path.join(BASE, "result", "screenshots")
-OUT = os.path.join(BASE, "第二阶段阶段报告.docx")
+OUT = os.path.join(BASE, "提交物", "阶段报告.docx")
 
 doc = Document()
 
@@ -100,7 +101,7 @@ run.bold = True
 info_items = [
     ("项目名称", "小卖部管理系统"),
     ("阶段", "第二阶段（第5-9周）"),
-    ("数据库", "SQL Server 2025"),
+    ("数据库", "SQL Server 2022"),
     ("Web框架", "Spring Boot 3.2"),
     ("组长", "胡海博（24325098）"),
     ("组员", "胡懿桓（24325103）、林一（24325168）"),

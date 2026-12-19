@@ -13,7 +13,7 @@
 
 | 文件 | 说明 |
 |---|---|
-| `阶段报告.docx` | 第二阶段阶段报告（Word）：ER 建模、范式分析、迁移脚本、Web 应用实现与集成测试，含 19 张运行截图 |
+| `阶段报告.docx` | 第二阶段阶段报告（Word）：ER 建模、范式分析、迁移脚本、Web 应用实现与集成测试，含 8 张运行截图 |
 | `gen_report.py` | 生成上述 docx 的脚本（python-docx；截图取自 `result/screenshots/`） |
 | `组内分工.md` | 分工索引：按周记录在 `week5/组内分工表.md`、`week7-9/小组分工报告.md` |
 | `ai_log.md` | AI 记录索引：`week5`、`week6`、`week7-9` 各有一份 `AI使用记录.md` |

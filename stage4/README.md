@@ -7,6 +7,10 @@
 | 16 | 线性回归预测：10 维特征、次日预测、写回 `prediction_run` / `prediction_result`、21 项检查 | `week16/` |
 | 17 | 预测驱动补货：有效预测选择、新补货事务、反馈留痕、闭环校验、20 项断言压测 | `week17/` |
 
+## 辅助工具
+
+`截图工具/` 是第 14—17 周取证用的 PowerShell 脚本（`capture_window.ps1` 前台窗口、`capture_window_offscreen.ps1` 离屏 `PrintWindow`、`shoot_all.ps1` 批量）。脚本按 `$PSScriptRoot` 推导仓库路径，换机器可用。正文提到"重拍某张图"时指的就是这里。
+
 ## 提交物
 
 `提交物/` 下：`阶段报告.docx`（正式交付件，35 张图）及其 Markdown 源、`组内分工.md`、`ai_log.md`，以及代码汇总、自然语言查询结果、预测销量代码三个子目录。清单见 `提交物/README.md`。
