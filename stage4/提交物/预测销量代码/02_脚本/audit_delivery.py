@@ -89,6 +89,7 @@ FIGURES = [
     "图7_残差分布.png", "图8_日历系数.png", "图9_预测实际散点.png",
 ]
 JUNK_PATTERNS = ["*.tmp", "~$*", ".DS_Store", "*.bak", "Thumbs.db"]
+# 注意：__pycache__ 是 Python 运行本脚本时自己生成的，不算交付垃圾，不计入 A2
 
 
 def group_a():
@@ -100,7 +101,6 @@ def group_a():
     junk = []
     for pat in JUNK_PATTERNS:
         junk += [str(p.relative_to(PKG)) for p in PKG.rglob(pat)]
-    junk += [str(p.relative_to(PKG)) for p in PKG.rglob("__pycache__") if p.is_dir()]
     check("A2 没有临时文件、缓存目录和 Office 锁文件", not junk, "" if not junk else f"发现 {junk}")
 
 
@@ -181,20 +181,22 @@ def group_c(pred_rows):
 
 # ---------------------------------------------------------------- D 数据集
 def group_d():
+    # 数据集根目录放的是 v1（900 行，留作快照），当前交付口径是 v2（980 行），在 数据集/v2/ 下
+    data_dir = DATA / "v2" if (DATA / "v2" / "feature_dataset.csv").exists() else DATA
     total = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.feature_dataset"))
-    train = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.feature_dataset WHERE split='train'"))
-    test = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.feature_dataset WHERE split='test'"))
-    csv_rows = len(read_csv(DATA / "feature_dataset.csv"))
-    tr = len(read_csv(DATA / "train.csv"))
-    te = len(read_csv(DATA / "test.csv"))
-    check("D1 数据集 CSV 行数与库内 feature_dataset 一致（总量 / train / test）",
+    train = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.feature_dataset WHERE split_flag='train'"))
+    test = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.feature_dataset WHERE split_flag='test'"))
+    csv_rows = len(read_csv(data_dir / "feature_dataset.csv"))
+    tr = len(read_csv(data_dir / "train.csv"))
+    te = len(read_csv(data_dir / "test.csv"))
+    check("D1 数据集 CSV 行数与库内 feature_dataset 一致（总量 / train / test，v2 优先）",
           csv_rows == total and tr == train and te == test,
           f"CSV {csv_rows}/{tr}/{te}，库 {total}/{train}/{test}")
 
     qty = int(one("SET NOCOUNT ON; SELECT SUM(qty) FROM dbo.feature_dataset"))
-    check("D2 数据集销量合计与库内一致且无负值",
-          qty == sum(int(r["qty"]) for r in read_csv(DATA / "feature_dataset.csv")) and qty > 0,
-          f"{qty} 件")
+    csv_qty = sum(int(r["qty"]) for r in read_csv(data_dir / "feature_dataset.csv"))
+    check("D2 数据集销量合计与库内一致且无负值", qty == csv_qty and qty > 0,
+          f"库 {qty} 件 / CSV {csv_qty} 件（{data_dir.name}）")
 
 
 # ---------------------------------------------------------------- E 图

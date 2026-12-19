@@ -33,6 +33,19 @@
 | 图 18 | `18_实验4死锁与按序更新.png` | `week13/result/screenshots/` | 交叉更新互相等待、A 报 1205；按 product_id 升序后无 1205 |
 | 图 19 | `19_实验5并发购买回归.png` | `week13/result/screenshots/` | 重复完成报 52002；双会话竞争仅 A 成功，最终 P=4 |
 
+## 代码与结果索引（week10–week13）
+
+阶段三的代码与运行结果按周归档在同级目录，阶段报告与本节索引共同构成完整交付范围：
+
+| 周次 | 代码（路径相对仓库根） | 结果与记录 |
+|---|---|---|
+| 第 10 周 存储过程与函数 | `stage3/week10/procedure.sql`、`function.sql`、`test_procedure.sql`、`test_function.sql`、`00_schema_change.sql`、`reset_demo.sql` | `stage3/week10/result/`（含截图）、`result_proc_raw.txt`、`result_func_raw.txt`、`README.md` |
+| 第 11 周 触发器与窗口函数 | `stage3/week11/trigger.sql`、`window_query.sql`、`test_trigger_window.sql` | `stage3/week11/result/`、`结果记录.md`、`README.md` |
+| 第 12 周 递归查询与业务事务 | `stage3/week12/recursive_query.sql`、`order_transaction.sql`、`restock_transaction.sql`、`test_week12.sql`、`00_setup.sql` | `stage3/week12/result/`、`验证记录.md`、`ai_log.md` |
+| 第 13 周 并发与事务隔离 | `stage3/week13/conc_lib.ps1`、`exp1_lock_wait.ps1`…`exp5_regression.ps1`、`00_init.sql`、`99_cleanup.sql`、`sql/exp*.sql` | `stage3/week13/result/`、`README.md`、`ai_log.md` |
+
+> 阶段四提交包里的 `代码/` 汇总目录与本表第 10–13 周文件同源；第 10 周的存储过程与函数以 `stage3/week10/` 为唯一修复源，阶段四汇总副本已同步为同一版本。
+
 ## 编号差异说明
 
 截图复跑为避免与历史数据冲突，对测试编号做了替换：审计/规则测试用 P9101–P9102 与 ORD9101–ORD9105，事务测试用 P8101/P8102 与 ORD13OK/ORD13SHORT、RST13OK/RST13FAIL，并发实验会话号为 52/53/62/71/72。各周文档末尾的「真实运行截图」一节已逐条列出对应关系与实测值差异，结论（用例通过、事务原子性、锁与隔离级别行为）与正文一致。
