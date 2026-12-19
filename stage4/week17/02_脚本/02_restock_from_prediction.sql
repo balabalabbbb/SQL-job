@@ -36,6 +36,14 @@
 USE retail_store;
 GO
 
+/* restock_order 上有筛选唯一索引（UX_restock_pred_run_product），
+   带筛选索引的表在 DML 时要求 QUOTED_IDENTIFIER / ANSI_NULLS 为 ON。
+   过程创建时的 SET 选项会被固化进模块，所以这里必须显式打开，
+   否则运行时会报 1934（INSERT 失败，因为 SET 选项不正确）。 */
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+GO
+
 CREATE OR ALTER PROCEDURE dbo.usp_restock_from_prediction
     @predict_date  DATE,
     @operator_id   INT = 1,
@@ -43,6 +51,9 @@ CREATE OR ALTER PROCEDURE dbo.usp_restock_from_prediction
 AS
 BEGIN
     SET NOCOUNT ON;
+    /* 唯一索引冲突（2601/2627）只终止本条语句，必须保持 XACT_ABORT OFF，
+       才能把"另一个会话已补过"转成一条"跳过"反馈继续跑完批次。 */
+    SET XACT_ABORT OFF;
 
     /* ---------- 0. 选"最新有效预测" ---------- */
     DECLARE @run_id INT, @train_end DATE;
@@ -79,6 +90,7 @@ BEGIN
             @pstatus  VARCHAR(10),
             @rid      VARCHAR(20),
             @reason   NVARCHAR(200),
+            @dup      INT = 0,
             @done     INT = 0;
 
     BEGIN TRY
@@ -173,50 +185,76 @@ BEGIN
                     BEGIN
                         SET @after = @before + @need;
                         SET @rid = 'R' + RIGHT('0000' + CAST(@batch_id AS VARCHAR(10)), 4) + '-' + @pid;
+                        SET @dup = 0;
 
-                        /* a) 补货单（带上依据的预测运行号） */
-                        INSERT INTO dbo.restock_order
-                            (restock_id, product_id, restock_quantity, restock_status,
-                             operator_id, create_time, inbound_time, prediction_run_id)
-                        VALUES (@rid, @pid, @need, '已入库',
-                                @operator_id, SYSDATETIME(), SYSDATETIME(), @run_id);
+                        /* a) 补货单（带上依据的预测运行号）
+                              唯一索引 UX_restock_pred_run_product 是幂等的最终防线：
+                              两个会话可能同时通过上面的 IF EXISTS，后插入者会收到 2601/2627，
+                              这里把它转成"跳过"，不打断整个批次（XACT_ABORT 必须为 OFF）。 */
+                        BEGIN TRY
+                            INSERT INTO dbo.restock_order
+                                (restock_id, product_id, restock_quantity, restock_status,
+                                 operator_id, create_time, inbound_time, prediction_run_id)
+                            VALUES (@rid, @pid, @need, '已入库',
+                                    @operator_id, SYSDATETIME(), SYSDATETIME(), @run_id);
+                        END TRY
+                        BEGIN CATCH
+                            IF ERROR_NUMBER() IN (2601, 2627)
+                                SET @dup = 1;
+                            ELSE
+                                THROW;
+                        END CATCH
 
-                        /* b) 库存 */
-                        UPDATE dbo.inventory
-                        SET quantity = @after,
-                            last_updated = SYSDATETIME(),
-                            last_updated_by = @operator_id
-                        WHERE product_id = @pid;
+                        IF @dup = 1
+                        BEGIN
+                            /* 并发冲突：另一会话已入库，本次不重复加库存，只记跳过 */
+                            INSERT INTO dbo.restock_feedback
+                                (batch_id, restock_id, product_id, prediction_run_id, predict_date,
+                                 pred_qty_int, suggest_qty_pred, live_stock_before, safety_stock,
+                                 actual_qty, stock_after, line_status, reason)
+                            VALUES (@batch_id, NULL, @pid, @run_id, @predict_date,
+                                    @pred, @sugg, @before, @safety, 0, @before, '跳过',
+                                    N'并发冲突：该预测运行下此商品已由其他会话补货（唯一索引拦截），本次未重复入库');
+                        END
+                        ELSE
+                        BEGIN
+                            /* b) 库存 */
+                            UPDATE dbo.inventory
+                            SET quantity = @after,
+                                last_updated = SYSDATETIME(),
+                                last_updated_by = @operator_id
+                            WHERE product_id = @pid;
 
-                        /* c) 调整流水（与第10周 usp_adjust_inventory 口径一致） */
-                        INSERT INTO dbo.inventory_adjustment
-                            (product_id, adjust_quantity, quantity_before, quantity_after, reason, operator_id)
-                        VALUES (@pid, @need, @before, @after, '补货入库(预测驱动)', @operator_id);
+                            /* c) 调整流水（与第10周 usp_adjust_inventory 口径一致） */
+                            INSERT INTO dbo.inventory_adjustment
+                                (product_id, adjust_quantity, quantity_before, quantity_after, reason, operator_id)
+                            VALUES (@pid, @need, @before, @after, '补货入库(预测驱动)', @operator_id);
 
-                        /* d) 缺货商品补货后恢复在售 */
-                        IF @pstatus = '缺货'
-                            UPDATE dbo.product SET status = '在售' WHERE product_id = @pid;
+                            /* d) 缺货商品补货后恢复在售 */
+                            IF @pstatus = '缺货'
+                                UPDATE dbo.product SET status = '在售' WHERE product_id = @pid;
 
-                        /* e) 反馈：写清与分析库建议量的差异 */
-                        SET @reason = N'补 ' + CAST(@need AS VARCHAR(10))
-                                    + N' = 预测 ' + CAST(@pred AS VARCHAR(10))
-                                    + N' + 安全 ' + CAST(@safety AS VARCHAR(10))
-                                    + N' − 实时库存 ' + CAST(@before AS VARCHAR(10))
-                                    + N'；分析库建议量 ' + CAST(@sugg AS VARCHAR(10))
-                                    + N'（基于分析库库存快照，非实时）'
-                                    + CASE WHEN @pstatus = '缺货' THEN N'；补货后状态 缺货→在售' ELSE N'' END;
-                        INSERT INTO dbo.restock_feedback
-                            (batch_id, restock_id, product_id, prediction_run_id, predict_date,
-                             pred_qty_int, suggest_qty_pred, live_stock_before, safety_stock,
-                             actual_qty, stock_after, line_status, reason)
-                        VALUES (@batch_id, @rid, @pid, @run_id, @predict_date,
-                                @pred, @sugg, @before, @safety, @need, @after, '成功', @reason);
+                            /* e) 反馈：写清与分析库建议量的差异 */
+                            SET @reason = N'补 ' + CAST(@need AS VARCHAR(10))
+                                        + N' = 预测 ' + CAST(@pred AS VARCHAR(10))
+                                        + N' + 安全 ' + CAST(@safety AS VARCHAR(10))
+                                        + N' − 实时库存 ' + CAST(@before AS VARCHAR(10))
+                                        + N'；分析库建议量 ' + CAST(@sugg AS VARCHAR(10))
+                                        + N'（基于分析库库存快照，非实时）'
+                                        + CASE WHEN @pstatus = '缺货' THEN N'；补货后状态 缺货→在售' ELSE N'' END;
+                            INSERT INTO dbo.restock_feedback
+                                (batch_id, restock_id, product_id, prediction_run_id, predict_date,
+                                 pred_qty_int, suggest_qty_pred, live_stock_before, safety_stock,
+                                 actual_qty, stock_after, line_status, reason)
+                            VALUES (@batch_id, @rid, @pid, @run_id, @predict_date,
+                                    @pred, @sugg, @before, @safety, @need, @after, '成功', @reason);
 
-                        SET @done = @done + 1;
+                            SET @done = @done + 1;
 
-                        /* f) 测试用：已补 2 个商品后抛错，验证整体回滚 */
-                        IF @simulate_fail = 1 AND @done >= 2
-                            THROW 53199, '模拟补货中途失败（事务回滚测试）', 1;
+                            /* f) 测试用：已补 2 个商品后抛错，验证整体回滚 */
+                            IF @simulate_fail = 1 AND @done >= 2
+                                THROW 53199, '模拟补货中途失败（事务回滚测试）', 1;
+                        END
                     END
                 END
             END

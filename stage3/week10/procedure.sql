@@ -53,22 +53,30 @@ BEGIN
           AND o.order_status = N'已支付';                     -- 只统计已支付（已取消/已退款不计入销售）
 
         -- ===== 商品销售明细：唯一结果集（仅列有销售的商品）=====
+        -- 口径：只统计已支付订单；日期与状态条件在聚合前用 WHERE 过滤
+        --       （不能写进 LEFT JOIN 的 ON，否则区间外/非已支付明细仍会被 SUM 计入）
+        --       sales_amount 为明细原价金额；折后实收在订单层面统计
         SELECT
-            p.product_id,
+            s.product_id,
             p.product_name,
-            ISNULL(SUM(oi.quantity), 0)  AS sales_qty,
-            ISNULL(SUM(oi.subtotal), 0)  AS sales_amount,
-            COUNT(DISTINCT o.order_id)   AS order_count
-        FROM dbo.product p
-        LEFT JOIN dbo.order_item oi ON oi.product_id = p.product_id
-        LEFT JOIN dbo.orders o
-               ON o.order_id = oi.order_id
-              AND o.order_time >= @start_date
+            s.sales_qty,
+            s.sales_amount,
+            s.order_count
+        FROM (
+            SELECT
+                oi.product_id,
+                SUM(oi.quantity)           AS sales_qty,
+                SUM(oi.subtotal)           AS sales_amount,
+                COUNT(DISTINCT o.order_id) AS order_count
+            FROM dbo.orders o
+            INNER JOIN dbo.order_item oi ON oi.order_id = o.order_id
+            WHERE o.order_time >= @start_date
               AND o.order_time <  @end_exclusive
               AND o.order_status = N'已支付'
-        GROUP BY p.product_id, p.product_name
-        HAVING COUNT(DISTINCT o.order_id) > 0
-        ORDER BY sales_amount DESC, p.product_id;
+            GROUP BY oi.product_id
+        ) s
+        INNER JOIN dbo.product p ON p.product_id = s.product_id
+        ORDER BY s.sales_amount DESC, s.product_id;
     END TRY
     BEGIN CATCH
         -- 重新抛出，保留原始错误号与消息；应用层统一转换为前端友好提示

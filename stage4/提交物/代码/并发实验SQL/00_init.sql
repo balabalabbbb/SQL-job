@@ -1,3 +1,9 @@
+-- 本脚本会写 restock_order；该表上有筛选唯一索引 UX_restock_pred_run_product，
+-- 带筛选索引的表在做 INSERT/UPDATE/DELETE 时要求 QUOTED_IDENTIFIER / ANSI_NULLS 为 ON
+-- （sqlcmd 默认 OFF，否则报 1934）。下面两行必须在 DML 之前的批中执行。
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+GO
 -- ============================================================
 -- 00_init.sql
 -- 小卖部管理系统 v2.0 - 第13周 并发控制实验：初始化（幂等，可重复执行）

@@ -83,6 +83,18 @@ public class AuthService {
         }
     }
 
+    /**
+     * 取当前会话的身份快照（未登录直接抛 401）。
+     * 权限判断统一走这里，避免各控制器自行拼装会话字段。
+     */
+    public com.retail.store.dto.SessionUser currentUser(HttpSession session) {
+        requireLogin(session);
+        return new com.retail.store.dto.SessionUser(
+                (String) session.getAttribute("userId"),
+                (String) session.getAttribute("userRole"),
+                (String) session.getAttribute("userType"));
+    }
+
     public void requireRole(HttpSession session, String role) {
         requireLogin(session);
         String userRole = (String) session.getAttribute("userRole");

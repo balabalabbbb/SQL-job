@@ -187,7 +187,8 @@ CREATE TABLE orders (
     payment_method  VARCHAR(10)     NOT NULL,
     order_status    VARCHAR(10)     NOT NULL    DEFAULT '已支付',
     member_id       VARCHAR(10)     NULL,
-    cashier_id      INT             NOT NULL,
+    -- 收银员：门店订单由店员经手，必填；会员自助下单（微信/支付宝等电子支付）无收银员，为 NULL
+    cashier_id      INT             NULL,
     remark          VARCHAR(200)    NULL,
 
     -- 主码约束
@@ -200,7 +201,9 @@ CREATE TABLE orders (
     -- 检查约束
     CONSTRAINT chk_orders_total_amount   CHECK (total_amount >= 0),
     CONSTRAINT chk_orders_payment_method CHECK (payment_method IN ('现金','微信','支付宝','其他')),
-    CONSTRAINT chk_orders_status         CHECK (order_status IN ('待支付','已支付','已退款','已取消'))
+    CONSTRAINT chk_orders_status         CHECK (order_status IN ('待支付','已支付','已退款','已取消')),
+    -- 现金必须有收银员经手；电子支付允许会员自助（无收银员）
+    CONSTRAINT chk_orders_cashier_by_payment CHECK (payment_method <> N'现金' OR cashier_id IS NOT NULL)
 );
 
 EXEC sp_addextendedproperty @name=N'MS_Description', @value=N'订单表：顾客交易订单的主表信息', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE', @level1name=N'orders';

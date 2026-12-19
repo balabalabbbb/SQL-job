@@ -421,3 +421,15 @@ $sqlcmd = "C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\
 - `test_api_channel.ps1` 把 python 路径写成了本机绝对路径，换台机器直接崩——改成 `-Python` 默认空、按 PATH → 常见安装目录 → 沙箱运行时依次探测，找不到则明确提示并退出码 9。
 - 试跑会往正式 `run_log.jsonl` 和 `rendered_prompts/` 里追加记录（一次 28 行），验收后再看就分不清哪些是正式留存——`nl2sql.py` 新增 `--log-path`、`--prompt-dir`，自检脚本把两者都指到 `%TEMP%`，实测跑完 `run_log.jsonl` 仍是 28 行、prompt 哈希不变。
 - 报告图号原本从 图6-14 直接跳到 图8-x（早期章节合并留下的），现统一为连续的 图3-1…图7-3，共 35 张，正文 35 处引用与文件名一一对应。
+
+## 附：交付后代码评审的修复（2026-12-19，只动实现、不动口径）
+
+评审提出 9 条问题，逐条复核后**全部成立**并已修复实测。完整的问题—证据—改法见仓库根目录的 `IMPLEMENTATION_REVIEW.md`（评审汇总文档，不随本压缩包提交）；这里只列会影响复现的几点：
+
+1. **补货过程改用筛选唯一索引兜底幂等**：`restock_order(prediction_run_id, product_id)` 加了 `WHERE prediction_run_id IS NOT NULL` 的唯一索引（人工补货单该列为 NULL，不加筛选会挡住第二张人工单）。过程里 `INSERT` 用 `TRY/CATCH` 捕获 2601/2627 转成"跳过：并发冲突"。
+2. **带筛选索引的表做 DML 时，会话必须是 `QUOTED_IDENTIFIER ON` + `ANSI_NULLS ON`**（sqlcmd 默认 OFF，否则报 1934）。因此：
+   - `02_脚本/02_restock_from_prediction.sql` 在 `CREATE OR ALTER` 之前显式打开了两个选项（模块创建时的 SET 会被固化，这一步必须重跑一次建过程脚本）；
+   - 所有直接写 `restock_order` 的脚本（`前置与测试脚本/test_week12.sql`、`并发实验SQL/00_init.sql`、`99_cleanup.sql`、`补货事务_预测驱动/03_执行/00_重置演示环境.sql`）都加了同样两行；
+   - 用 `sqlcmd -Q` 手工做 DML 时也要先执行这两条 SET。
+3. **并发压测脚本重写**（`补货事务_预测驱动/03_执行/并发压测.ps1`）：A 锁等待、B 真实竞争窗口（新 run + 外部锁 + 两会话 0.8 秒错开，3 轮）、C 唯一索引兜底（第三个会话插单，确定性复现 2601）、D 并发销售。**20 项断言全 PASS**，结束后库存回到快照值 440。原先的"同一 run 先补一次再双跑"会被 `IF EXISTS` 平凡拦下，已废弃。
+4. **销售汇总口径**：`fn_sales_summary` 与 `usp_sales_statistics` 改为先按日期与"已支付"过滤、再聚合、再连接商品。修复前 09-15 单日返回 16 件（把 09-10/12/14 也算进来），修复后 5 件，与明细一致；空区间返回 0 件 0 元。`sales_amount` 是折前原价金额，折后实收看 `orders.total_amount`。

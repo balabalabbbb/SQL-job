@@ -47,8 +47,9 @@ public class Order {
     @Column(name = "member_id", length = 20)
     private String memberId;
 
-    @Column(name = "cashier_id", length = 20)
-    private String cashierId;
+    /** 收银员：门店订单必填；会员自助（电子支付）订单为 NULL */
+    @Column(name = "cashier_id")
+    private Integer cashierId;
 
     @Column(name = "remark", length = 200)
     private String remark;

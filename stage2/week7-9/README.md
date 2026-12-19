@@ -66,6 +66,27 @@ spring.datasource.url=jdbc:sqlserver://localhost:1433;databaseName=retail_store;
 spring.datasource.username=retail_app
 spring.datasource.password=retail123456
 ```
+> 端口以本机 SQL Server 的实际 TCP 端口为准。Express 版默认常用动态端口（本项目开发机是 **22816**，1433 并不监听），
+> 用 `SELECT local_tcp_port FROM sys.dm_exec_connections WHERE session_id = @@SPID` 或
+> `Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSSQL*.MSSQLSERVER\SuperSocketNetLib\Tcp\IPAll'` 查。
+> 不改配置文件也能跑：命令行加 `-Dspring.datasource.url=jdbc:sqlserver://localhost:22816;databaseName=retail_store;encrypt=true;trustServerCertificate=true` 覆盖。
+
+### 2.1 数据库准备（三个幂等迁移脚本，必须按顺序执行）
+库建好、`retail_app` 账户建好之后，再执行本目录 `sql/` 下的三个脚本（都可重复执行）：
+
+| 脚本 | 作用 |
+|------|------|
+| `sql/01_orders_cashier_nullable.sql` | `orders.cashier_id` 改为可空，并加约束 `chk_orders_cashier_by_payment`：现金支付必须有收银员，电子支付（会员自助下单）可以为空——否则会员下单违反 NOT NULL 直接 500 |
+| `sql/02_order_no_sequence.sql` | 新建序列 `dbo.seq_order_no`，订单号改为 `ORD + yyyyMMdd + 6 位序列`（17 位，与历史单号等长），并授权 `retail_app` 取号；替代原来的 `MAX+1` |
+| `sql/03_retail_app_grants.sql` | 给 `retail_app` 授予业务表的 DML 权限（原脚本只给了 orders 的 SELECT/UPDATE，其余表一操作就报权限不足） |
+
+执行方式：
+```powershell
+$sqlcmd = "C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\SQLCMD.EXE"
+foreach ($f in "01_orders_cashier_nullable","02_order_no_sequence","03_retail_app_grants") {
+    & $sqlcmd -S "localhost\SQLEXPRESS" -E -f 65001 -b -i ".\sql\$f.sql"
+}
+```
 
 ### 3. 编译运行
 ```bash
@@ -79,6 +100,18 @@ mvn spring-boot:run
 
 ### 4. 访问
 浏览器打开 http://localhost:8080
+
+### 5. 运行集成测试
+测试类 `src/test/java/com/retail/store/RetailStoreApplicationTests.java` 共 20 个用例（登录、权限、订单归属隔离、会员下单、重复取消、并发下单等），
+直接连真实库跑，**跑完会把库存和订单恢复原值**（用例里做了快照与还原）。
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-17.0.21.10002-hotspot"
+& "C:\Tools\apache-maven-3.9.9\bin\mvn.cmd" -B test `
+  "-Dspring.datasource.url=jdbc:sqlserver://localhost:22816;databaseName=retail_store;encrypt=true;trustServerCertificate=true;sendStringParametersAsUnicode=true;characterEncoding=UTF-8"
+```
+预期 `Tests run: 20, Failures: 0, Errors: 0`。跑完核对：`SELECT SUM(quantity) FROM dbo.inventory` 与跑之前一致、订单数不变。
+
 
 ## 测试账号
 
@@ -109,17 +142,19 @@ mvn spring-boot:run
 - 后端校验：数量非负
 
 ### 4. 订单管理
-- 订单列表查询（含会员、收银员信息）
-- 订单明细查询
-- 创建订单（事务保证原子性）：
-  1. 校验商品存在
-  2. 校验库存充足
-  3. 生成订单号（ORD+日期+4位序号）
-  4. 写入订单主表
-  5. 写入订单明细
-  6. 扣减库存
-  7. 更新会员积分
-- 任意步骤失败 → 全部回滚
+- 订单列表**按登录身份过滤**：会员只看自己的订单（`member_id = 会话会员号`），员工看全部
+- 订单明细、取消订单都会在服务层校验归属，越权返回 403（前端隐藏按钮不算授权）
+- 创建订单（一个事务内完成）：
+  1. 校验商品存在、上架
+  2. **库存条件扣减**：`UPDATE inventory SET quantity = quantity - ? WHERE product_id = ? AND quantity >= ?`，影响行数必须为 1，否则整单回滚（不再"先读实体再回写"）
+  3. 订单号取自数据库序列 `dbo.seq_order_no`，不再 `MAX+1`
+  4. 写订单主表、明细（明细按商品编号升序写）
+  5. 更新会员积分
+- 会员自助下单：会员号强制取自会话（不接受请求体传入），只允许电子支付，`cashier_id` 留空；
+  现金订单必须有收银员，由数据库 CHECK 约束兜底
+- 取消订单：`UPDATE orders SET order_status='已取消' WHERE order_id=? AND order_status='已支付'`，
+  只有抢到状态转换的那一次请求才返还库存与积分，重复取消不会重复返还
+- 任一语句捕获到 1205（死锁牺牲者）时，由调用层按 200ms→400ms→800ms 退避重试整个事务，最多 3 次
 
 ## 四层架构调用链路
 
@@ -180,3 +215,28 @@ mvn spring-boot:run
 - 统一异常处理，不泄露内部信息
 - Session超时30分钟
 - CSRF已禁用（API模式下使用自定义Session认证）
+
+## 会话身份与授权（本轮加固）
+
+`AuthService.currentUser(session)` 统一返回 `SessionUser`（record：userId / loginName / role / memberId / employeeId，
+带 isMember() / isStaff() 等判定）。控制器只从这里拿身份，不再各自解析 session 里的零散字段。
+
+| 场景 | 规则 |
+|------|------|
+| 会员查订单列表 | 只返回本人在 orders.member_id 下的订单 |
+| 会员查订单明细 / 取消订单 | 服务层比对订单归属，越权 403，不泄露“订单是否存在” |
+| 会员下单 | memberId 强制用会话里的会员号；请求体里传入的会员号被忽略 |
+| 会员下单支付方式 | 只允许电子支付；传现金 → 409（会员订单不经收银员，cashier_id 为空） |
+| 员工下单 | 必须是登录员工本人作收银员 |
+
+异常映射（GlobalExceptionHandler）：参数缺失/类型不匹配/JSON 解析失败 → 400；
+唯一键与约束冲突 → 409；死锁牺牲者重试耗尽 → 409；库存不足 → 409；未登录 401；越权 403。
+原来这些都会被兜底成 500。
+
+## 并发与一致性要点
+
+- 扣库存是**条件更新**（quantity >= ?）+ 影响行数校验，天然避免“先读后写”的丢失更新，也不需要悲观锁。
+- 取消订单用**状态条件更新**做幂等闸门，只有一次请求能完成 已支付 → 已取消 的转换。
+- 多商品事务统一按 product_id 升序处理，和补货过程、订单完成过程保持同一资源顺序，减少循环等待。
+- 死锁不靠“祈祷不发生”，而是捕获 1205 后重试整个事务（重试是幂等的：订单号取自序列，失败的单据不会落库）。
+- 20 个集成用例覆盖：会员列表隔离、越权 403、会员现金 409、重复取消只返一次、4 件库存下两单各 3 件只成功 1 单。

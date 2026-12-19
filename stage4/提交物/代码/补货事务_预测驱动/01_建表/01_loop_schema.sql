@@ -30,8 +30,23 @@ IF COL_LENGTH('dbo.restock_order', 'prediction_run_id') IS NULL
     ALTER TABLE dbo.restock_order ADD prediction_run_id int NULL;
 GO
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_restock_pred_run' AND object_id = OBJECT_ID('dbo.restock_order'))
-    CREATE INDEX IX_restock_pred_run ON dbo.restock_order(prediction_run_id, product_id);
+/* 幂等的数据库级防线：同一个预测运行、同一个商品最多只能有一张补货单。
+   过程里的 IF EXISTS 只是快速路径，两个会话可能同时读到"还没有"，
+   唯一索引才是最终保证（第二个会话插入时收到 2601/2627，由过程转为"跳过"）。
+   用筛选索引（WHERE prediction_run_id IS NOT NULL）避免影响第11周的历史补货单（该列为 NULL）。 */
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_restock_pred_run_product' AND object_id = OBJECT_ID('dbo.restock_order'))
+   AND NOT EXISTS (SELECT 1 FROM dbo.restock_order
+                   WHERE prediction_run_id IS NOT NULL
+                   GROUP BY prediction_run_id, product_id
+                   HAVING COUNT(*) > 1)
+BEGIN
+    CREATE UNIQUE INDEX UX_restock_pred_run_product
+        ON dbo.restock_order(prediction_run_id, product_id)
+        WHERE prediction_run_id IS NOT NULL;
+    PRINT '已创建唯一索引 UX_restock_pred_run_product';
+END
+ELSE
+    PRINT '唯一索引 UX_restock_pred_run_product 已存在或历史数据有重复，跳过';
 GO
 
 /* ---------------------------------------------------------------- 2. 补货批次（一次执行一行） */
