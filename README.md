@@ -38,7 +38,7 @@
 
 - **SQL脚本**：[stage1/sql/](stage1/sql/) — 9个脚本按执行顺序编号
 - **执行结果**：[stage1/result/](stage1/result/) — 本地实际执行输出 + 操作截图
-- **阶段报告**：[stage1/提交物/阶段报告.docx](stage1/提交物/阶段报告.docx)（Markdown 源：[阶段报告.md](stage1/提交物/阶段报告.md)）
+- **阶段报告**：[stage1/提交物/阶段报告.docx](stage1/提交物/阶段报告.docx)
 - **AI使用记录**：[stage1/提交物/ai_log.md](stage1/提交物/ai_log.md)
 - **小组分工**：[stage1/提交物/组内分工.md](stage1/提交物/组内分工.md)
 
@@ -105,7 +105,7 @@ SQL-job/
 │   ├── sql/                     # 统一SQL脚本（01-09）
 │   ├── result/                  # 执行结果+截图
 │   ├── week1/ ~ week4/          # 各周详细交付物
-│   └── 提交物/                  # 阶段报告.docx（+ .md 源）、组内分工.md、ai_log.md
+│   └── 提交物/                  # 阶段报告.docx、组内分工.md、ai_log.md
 ├── stage2/                      # 第二阶段：规范化与Web应用（第5-9周）
 │   ├── 提交物/                  # 阶段报告.docx（含 19 张运行截图）、组内分工.md、ai_log.md、gen_report.py
 │   ├── week5/                   # ER图设计与业务规则
@@ -215,7 +215,7 @@ SQL-job/
 | 内容 | 位置 |
 | --- | --- |
 | README（环境、依赖、输入输出、目录、脚本顺序、两类流程复现） | `stage4/提交物/README.md` |
-| 阶段报告（设计思路 / 实验过程 / 实验总结，重点讲 NL2SQL 提示模板两轮分析与回归如何用于补货） | `stage4/提交物/阶段报告.md` |
+| 阶段报告（设计思路 / 实验过程 / 实验总结，重点讲 NL2SQL 提示模板两轮分析与回归如何用于补货） | `stage4/提交物/阶段报告.docx` |
 | 代码汇总（`procedure.sql` / `function.sql` / `trigger.sql` / `window_query.sql` / `recursive_query.sql` / `order_transaction.sql` / `restock_transaction.sql` / 并发实验脚本 / 第 17 周补货事务 `补货事务_预测驱动/`） | `stage4/提交物/代码/` |
 | 自然语言查询结果（模式上下文、问题清单与两版提示、首轮/二轮 SQL、结果与分析、8 张图） | `stage4/提交物/自然语言查询结果/` |
 | 预测销量代码（数据集脚本与 CSV、训练/测试说明、`train_predict.py`、预测结果、运行记录、9 张图） | `stage4/提交物/预测销量代码/` |
