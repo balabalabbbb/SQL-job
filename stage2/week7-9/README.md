@@ -105,6 +105,17 @@ mvn spring-boot:run
 测试类 `src/test/java/com/retail/store/RetailStoreApplicationTests.java` 共 20 个用例（登录、权限、订单归属隔离、会员下单、重复取消、并发下单等），
 直接连真实库跑，**跑完会把库存和订单恢复原值**（用例里做了快照与还原）。
 
+先跑完 `sql/` 下的三个应用侧迁移脚本，否则下单类用例会因缺 `dbo.seq_order_no` 连锁失败：
+
+```powershell
+$sqlcmd = "sqlcmd"
+foreach ($f in @("01_orders_cashier_nullable.sql","02_order_no_sequence.sql","03_retail_app_grants.sql")) {
+    & $sqlcmd -S "localhost\SQLEXPRESS" -E -d retail_store -f 65001 -i "sql\$f"
+}
+```
+
+然后再跑测试（把实例改成本机的，默认实例监听 1433 时写 `127.0.0.1,1433`）：
+
 ```powershell
 $env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-17.0.21.10002-hotspot"
 & "C:\Tools\apache-maven-3.9.9\bin\mvn.cmd" -B test `

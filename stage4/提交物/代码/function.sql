@@ -55,7 +55,12 @@ GO
 -- ------------------------------------------------------------
 -- 函数 2：销售汇总（内联表值函数）
 -- 输入：@start_date 开始日期，@end_date 结束日期（均含当天）
--- 输出：商品编号、商品名称、销售数量、销售金额、订单数量
+-- 输出：商品编号、商品名称、销售数量、销售金额（折前原价金额）、订单数量
+-- 口径：只统计 order_status = N'已支付' 的订单，日期区间左闭右开 [start, end+1)；
+--       日期与状态条件必须在聚合之前生效（写在 WHERE 中），
+--       不能写在 LEFT JOIN 的 ON 里，否则区间外/非已支付订单的明细仍会被 SUM 统计。
+--       sales_amount 为明细原价金额（order_item.subtotal）；
+--       折后实付金额在订单层面统计（orders.total_amount），二者差额即折扣。
 -- 用法：SELECT * FROM dbo.fn_sales_summary('2026-09-01','2026-09-30');
 -- ------------------------------------------------------------
 CREATE OR ALTER FUNCTION dbo.fn_sales_summary(
@@ -65,20 +70,28 @@ CREATE OR ALTER FUNCTION dbo.fn_sales_summary(
 RETURNS TABLE
 AS
 RETURN (
+    WITH s AS (
+        -- 先在订单范围内过滤，再按商品聚合：区间外与非已支付的明细不进入聚合
+        SELECT
+            oi.product_id,
+            SUM(oi.quantity)           AS sales_qty,
+            SUM(oi.subtotal)           AS sales_amount,
+            COUNT(DISTINCT o.order_id) AS order_count
+        FROM dbo.orders o
+        INNER JOIN dbo.order_item oi ON oi.order_id = o.order_id
+        WHERE o.order_time >= @start_date
+          AND o.order_time <  DATEADD(DAY, 1, @end_date)
+          AND o.order_status = N'已支付'
+        GROUP BY oi.product_id
+    )
     SELECT
         p.product_id,
         p.product_name,
-        ISNULL(SUM(oi.quantity), 0) AS sales_qty,
-        ISNULL(SUM(oi.subtotal), 0) AS sales_amount,
-        COUNT(DISTINCT o.order_id)  AS order_count
+        ISNULL(s.sales_qty, 0)     AS sales_qty,
+        ISNULL(s.sales_amount, 0)  AS sales_amount,
+        ISNULL(s.order_count, 0)   AS order_count
     FROM dbo.product p
-    LEFT JOIN dbo.order_item oi ON oi.product_id = p.product_id
-    LEFT JOIN dbo.orders o
-           ON o.order_id = oi.order_id
-          AND o.order_time >= @start_date
-          AND o.order_time <  DATEADD(DAY, 1, @end_date)
-          AND o.order_status = N'已支付'
-    GROUP BY p.product_id, p.product_name
+    LEFT JOIN s ON s.product_id = p.product_id
 );
 GO
 

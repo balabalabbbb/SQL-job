@@ -366,7 +366,8 @@ INNER JOIN dbo.order_item oi ON o.order_id = oi.order_id
 INNER JOIN dbo.product p ON oi.product_id = p.product_id
 INNER JOIN dbo.category c ON p.category_id = c.category_id
 LEFT JOIN dbo.member m ON o.member_id = m.member_id
-INNER JOIN dbo.employee e ON o.cashier_id = e.employee_id;
+-- 收银员用 LEFT JOIN：会员自助订单（电子支付）cashier_id 为 NULL，INNER JOIN 会把它们整单过滤掉
+LEFT JOIN dbo.employee e ON o.cashier_id = e.employee_id;
 PRINT 'v_order_detail 已修复';
 
 -- 修复 v_inventory_status：p.category → c.category_name

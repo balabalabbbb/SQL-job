@@ -82,6 +82,9 @@ class RetailStoreApplicationTests {
         jdbc.update("DELETE FROM dbo.order_item WHERE product_id = ?", TEST_PRODUCT);
         jdbc.update("DELETE FROM dbo.inventory WHERE product_id = ?", TEST_PRODUCT);
         jdbc.update("DELETE FROM dbo.product WHERE product_id = ?", TEST_PRODUCT);
+        // 越权用例夹具：测试自建的他人订单，跑完删掉，避免污染业务数据
+        jdbc.update("DELETE FROM dbo.order_item WHERE order_id = 'ORD_OTHERPAID'");
+        jdbc.update("DELETE FROM dbo.orders WHERE order_id = 'ORD_OTHERPAID'");
         // 积分：会员 M0001 的积分余额恢复为测试前的值
         if (memberPointsBefore != null) {
             jdbc.update("UPDATE dbo.member SET points_balance = ? WHERE member_id = 'M0001'", memberPointsBefore);
@@ -302,10 +305,13 @@ class RetailStoreApplicationTests {
     @Test
     @Order(16)
     void test16_memberCannotReadOrCancelOthersOrder() throws Exception {
-        List<String> others = jdbc.queryForList(
-                "SELECT TOP 1 order_id FROM dbo.orders WHERE member_id = 'M0002'", String.class);
-        org.junit.jupiter.api.Assumptions.assumeFalse(others.isEmpty(), "库中没有 M0002 的订单，跳过越权用例");
-        String otherOrder = others.get(0);
+        // 夹具：固定一张 M0002 名下的“已支付”订单。
+        // 不能直接取 M0002 的第一张历史订单——那条可能已经是“已取消”，
+        // 后面“越权取消后状态不应变成已取消”的断言就永远成立不了（假失败）。
+        jdbc.update("IF NOT EXISTS (SELECT 1 FROM dbo.orders WHERE order_id = 'ORD_OTHERPAID') "
+                + "INSERT INTO dbo.orders (order_id, order_time, total_amount, payment_method, order_status, member_id, cashier_id, remark) "
+                + "VALUES ('ORD_OTHERPAID', SYSDATETIME(), 1.00, N'微信', N'已支付', 'M0002', NULL, N'越权用例夹具')");
+        String otherOrder = "ORD_OTHERPAID";
 
         mockMvc.perform(get("/orders/api/" + otherOrder).session(customerSession))
                 .andExpect(status().isForbidden())

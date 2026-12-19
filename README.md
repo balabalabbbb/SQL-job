@@ -93,6 +93,34 @@ java -jar target/retail-store-1.0.0.jar
 | 店员 | cashier01 | Manager@123 |
 | 会员 | 手机号 13800138001 | （手机号直接登录） |
 
+#### 集成测试（`mvn test`）的三步前置
+
+第 7-9 周的 20 个集成用例依赖应用侧的三处数据库改动，**顺序不能省**，否则下单类用例会连锁失败（缺 `dbo.seq_order_no` 时是 7 个）：
+
+```bash
+cd stage2/week7-9/sql
+sqlcmd -S "localhost\SQLEXPRESS" -E -d retail_store -f 65001 -i 01_orders_cashier_nullable.sql
+sqlcmd -S "localhost\SQLEXPRESS" -E -d retail_store -f 65001 -i 02_order_no_sequence.sql
+sqlcmd -S "localhost\SQLEXPRESS" -E -d retail_store -f 65001 -i 03_retail_app_grants.sql
+cd .. && mvn test
+```
+
+连接参数可用 Maven 属性临时覆盖（默认见 `src/main/resources/application.properties`）：
+
+```bash
+mvn test -Dspring.datasource.url="jdbc:sqlserver://127.0.0.1,1433;databaseName=retail_store;encrypt=true;trustServerCertificate=true"
+```
+
+#### 连接参数口径
+
+仓库脚本里的 `-S` 参数就是唯一的连接口径，默认写 `localhost\SQLEXPRESS`（对应本机默认实例）。若你的实例是**默认实例并监听 1433**（如云主机、SQL Server Linux 容器），把它换成 `127.0.0.1,1433` 即可，例如：
+
+```bash
+sqlcmd -S 127.0.0.1,1433 -U sa -P "你的密码" -C -f 65001 -i stage1/sql/01_create_database.sql
+```
+
+Windows 上若用集成认证，把 `-U/-P` 换成 `-E`；Linux 上没有 `-E`，必须给 `-U sa -P ... -C`。
+
 ## 目录结构
 
 ```
