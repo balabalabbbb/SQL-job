@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""第 16 周 · 交付一致性总审（只读）
+"""第 16 周 · 交付一致性总审（只读，21 项）
 
 和 check_prediction.py 的分工：
   check_prediction.py  管"库里写得对不对"（结构、公式、追溯、失败留痕）；
@@ -7,13 +7,20 @@
   再独立复算一遍 OLS，确认报告里的数字不是手抄的。
 
 检查分组：
-  A  文件清单：README 与报告产物清单列出的文件都在，且没有临时文件
+  A  文件清单：README 与报告产物清单列出的文件都在，且没有临时/缓存文件
   B  结果文件内部自洽：CSV 的 raw→qty→int→suggest 链条、评估文件均值、情景表公式
   C  CSV / 评估文件 与 数据库 逐值一致
-  D  报告里的关键数字与源文件一致，且没有残留的旧错误表述
+  D  报告里的关键数字与 v1 快照一致，且没有残留的旧错误表述
   E  报告中的图片链接真实存在
-  F  独立复算：正规方程残差、全段模型对 12-10 的预测与 CSV 一致、次日特征列与实算值一致
+  F  独立复算：正规方程残差、全段模型对目标日的预测与 CSV 一致、次日特征列与实算值一致
   G  数据库结构：约束、外键、索引、视图、必填字段
+
+口径自适应（2026-12 修订）：
+  第 16 周当时的交付是 v1（数据集 900 行，结果在 03_结果 根下）。
+  第四阶段汇总时补了 v2（980 行）结果到 03_结果/v2/，并追加了 05_图 的 9 张图与 03_结果/截图 的 3 张截图。
+  本脚本按库内 feature_dataset 的行数判断当前口径：900 行→用 v1 结果，>900→用 v2 结果，
+  B/C/F 组自动切到对应目录，D 组始终核对 v1 历史快照的自洽性。
+  Python 运行本脚本会生成 __pycache__/*.pyc，属于运行缓存，不计入文件清单。
 
 用法：python 02_脚本\\audit_delivery.py      退出码 0=全通过
 """
@@ -22,6 +29,7 @@ import csv
 import math
 import re
 import sys
+from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
 from datetime import timedelta
 from pathlib import Path
 
@@ -31,6 +39,7 @@ sys.path.insert(0, str(HERE))
 import train_predict as tp                     # 复用读库、特征、OLS，保证与写回同源
 
 RES = WEEK / "03_结果"
+RES_V2 = RES / "v2"
 DOC = WEEK / "04_文档"
 FIGS = WEEK / "05_图"
 REPORT = DOC / "实验报告.md"
@@ -54,6 +63,7 @@ def read_csv(p):
 
 
 # ---------------------------------------------------------------- A 文件清单
+# 第 16 周 v1 快照（03_结果 根）+ v2 追加结果 + 9 张图 + 3 张截图，都是当前目录里的交付物
 EXPECTED = [
     "README.md",
     "01_建表/prediction_schema.sql",
@@ -62,17 +72,32 @@ EXPECTED = [
     "03_结果/预测结果.csv", "03_结果/测试集评估.txt", "03_结果/补货建议_情景演练.csv",
     "03_结果/写回脚本.sql", "03_结果/写回脚本_失败演示.sql",
     "03_结果/检查结果.txt", "03_结果/运行记录.txt", "03_结果/查询_运行记录.sql",
+    "03_结果/截图/图1_训练与次日预测.png", "03_结果/截图/图2_预测结果检查_21项.png",
+    "03_结果/截图/图3_运行谱系查询.png",
+    "03_结果/v2/预测结果.csv", "03_结果/v2/测试集评估.txt",
+    "03_结果/v2/补货建议_情景演练.csv", "03_结果/v2/写回脚本.sql",
     "04_文档/实验报告.md", "04_文档/ai_log.md", "04_文档/分工.md",
     "04_文档/自查记录.md", "04_文档/展示清单.md",
     "05_图/图1_测试集实际vs预测.png", "05_图/图2_分商品MAE对比.png", "05_图/图3_补货建议与库存.png",
+    "05_图/图4_数据切分.png", "05_图/图5_训练与测试MAE.png", "05_图/图6_逐日残差.png",
+    "05_图/图7_残差分布.png", "05_图/图8_日历系数.png", "05_图/图9_预测实际散点.png",
 ]
+
+CACHE = ("__pycache__/", ".pyc")
 
 
 def group_a():
-    disk = {str(p.relative_to(WEEK)).replace("\\", "/") for p in WEEK.rglob("*") if p.is_file()}
+    disk = set()
+    for p in WEEK.rglob("*"):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(WEEK).as_posix()
+        if any(tag in rel for tag in CACHE):
+            continue                      # 运行缓存，不算交付文件
+        disk.add(rel)
     missing = [f for f in EXPECTED if f not in disk]
     extra = sorted(disk - set(EXPECTED))
-    check("A1 交付目录文件清单与预期完全一致（无缺件、无多余临时文件）",
+    check("A1 交付目录文件清单与预期完全一致（无缺件、无多余临时/缓存文件）",
           not missing and not extra,
           f"{len(disk)} 个文件" + (f"；缺 {missing}" if missing else "") + (f"；多 {extra}" if extra else ""))
 
@@ -96,26 +121,29 @@ def group_a():
 
 
 # ---------------------------------------------------------------- B 文件自洽
-def group_b(pred_rows, eval_rows):
+def group_b(res_dir, pred_rows):
     check("B1 预测结果.csv 恰好 10 行、商品不重复",
           len(pred_rows) == 10 and len({r["product_id"] for r in pred_rows}) == 10,
-          f"{len(pred_rows)} 行")
+          f"{len(pred_rows)} 行（{res_dir.name}）")
 
     bad = []
     for r in pred_rows:
-        raw, qty, it = float(r["pred_qty_raw"]), float(r["pred_qty"]), int(r["pred_qty_int"])
-        if abs(qty - round(max(0.0, raw), 2)) > 0.005:
+        raw = max(Decimal(0), Decimal(r["pred_qty_raw"]))
+        raw = raw.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)   # 与 train_predict 同一口径
+        qty_expect = raw.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        int_expect = int(raw.to_integral_value(rounding=ROUND_CEILING))
+        if abs(float(r["pred_qty"]) - float(qty_expect)) > 0.001:
             bad.append(f'{r["product_id"]} qty')
-        if it != int(math.ceil(round(max(0.0, raw), 6))):
+        if int(r["pred_qty_int"]) != int_expect:
             bad.append(f'{r["product_id"]} int')
-        exp = max(0, it + int(r["safety_stock"]) - int(r["cur_stock"]))
+        exp = max(0, int_expect + int(r["safety_stock"]) - int(r["cur_stock"]))
         if int(r["suggest_qty"]) != exp:
             bad.append(f'{r["product_id"]} suggest')
-    check("B2 每行 raw→非负→取整→建议 链条符合公式（逐行复算）", not bad, "" if not bad else f"不符：{bad}")
+    check("B2 每行 raw→非负→取整→建议链条符合公式（逐行复算）", not bad, "" if not bad else f"不符：{bad}")
 
     mae = [float(r["test_mae"]) for r in pred_rows]
     rmse = [float(r["test_rmse"]) for r in pred_rows]
-    txt = (RES / "测试集评估.txt").read_text(encoding="utf-8")
+    txt = (res_dir / "测试集评估.txt").read_text(encoding="utf-8")
     m = re.search(r"平均：MAE ([\d.]+) / RMSE ([\d.]+) / 基线lag1 ([\d.]+) / 基线ma7 ([\d.]+)", txt)
     got = tuple(float(x) for x in m.groups()) if m else None
     calc = (round(sum(mae) / 10, 2), round(sum(rmse) / 10, 2))
@@ -128,7 +156,7 @@ def group_b(pred_rows, eval_rows):
                for r in rows_ev)
     check("B4 评估文件与预测结果.csv 的逐商品 MAE 一致", len(rows_ev) == 10 and same, f"{len(rows_ev)} 个商品")
 
-    scen = read_csv(RES / "补货建议_情景演练.csv")
+    scen = read_csv(res_dir / "补货建议_情景演练.csv")
     bad = [s["product_id"] for s in scen
            if int(s["情景A_库存0_建议量"]) != int(s["pred_qty_int"]) + int(s["safety_stock"])
            or int(s["情景B_库存等于安全库存_建议量"]) != int(s["pred_qty_int"])
@@ -137,7 +165,7 @@ def group_b(pred_rows, eval_rows):
 
 
 # ---------------------------------------------------------------- C CSV vs 库
-def group_c(pred_rows):
+def group_c(res_dir, pred_rows):
     db = {r.split("|")[0].strip(): r.split("|") for r in tp.query(
         "SET NOCOUNT ON; SELECT p.product_id, p.pred_qty_raw, p.pred_qty, p.pred_qty_int,"
         " p.cur_stock, p.safety_stock, p.suggest_qty, p.test_mae, p.lag1_used, p.ma7_used"
@@ -149,14 +177,14 @@ def group_c(pred_rows):
         if not d:
             bad.append(f'{r["product_id"]} 库中缺行')
             continue
-        if (abs(float(d[1]) - float(r["pred_qty_raw"])) > 0.001 or abs(float(d[2]) - float(r["pred_qty"])) > 0.005
+        if (abs(float(d[1]) - float(r["pred_qty_raw"])) > 1e-6 or abs(float(d[2]) - float(r["pred_qty"])) > 0.005
                 or int(d[3]) != int(r["pred_qty_int"]) or int(d[4]) != int(r["cur_stock"])
                 or int(d[5]) != int(r["safety_stock"]) or int(d[6]) != int(r["suggest_qty"])
                 or abs(float(d[7]) - float(r["test_mae"])) > 0.006
                 or abs(float(d[8]) - float(r["lag1_used"])) > 0.005
                 or abs(float(d[9]) - float(r["ma7_used"])) > 0.005):
             bad.append(f'{r["product_id"]} 列值不一致')
-    check("C1 预测结果.csv 与库内最新成功运行的 10 条逐列一致（含次日特征 lag1/ma7）",
+    check(f"C1 {res_dir.name}/预测结果.csv 与库内最新成功运行的 10 条逐列一致（含次日特征 lag1/ma7）",
           not bad, "" if not bad else str(bad))
 
     dv = one("SET NOCOUNT ON; SELECT TOP 1 data_version FROM dbo.prediction_run WHERE status='成功' ORDER BY run_id DESC")
@@ -177,12 +205,13 @@ def group_d():
     left = [s for s in banned if s in rep]
     check("D2 报告没有残留已纠正的错误表述", not left, "" if not left else f"仍存在：{left}")
 
-    # 报告口径下的件数、行数是否与库一致
-    total = int(one("SET NOCOUNT ON; SELECT SUM(qty) FROM dbo.feature_dataset"))
-    rows = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.feature_dataset"))
-    check("D3 报告口径数字与库一致：5,005 件 / 900 行",
-          f"{total:,}" == "5,005" and rows == 900 and "5,005" in rep and "900 行" in rep,
-          f"库内 {total} 件 / {rows} 行")
+    # 报告是第 16 周的 v1 快照（900 行 = 10 商品 ×（76 训练 + 14 测试）），
+    # 用 v1 结果文件自身复算，不随当前库切换版本而漂移
+    rows_v1 = read_csv(RES / "预测结果.csv")
+    total = sum(int(r["train_rows"]) + int(r["test_rows"]) for r in rows_v1)
+    check("D3 报告口径与 v1 快照自洽：10 商品 ×（76 + 14）= 900 行",
+          len(rows_v1) == 10 and total == 900 and "900 行" in rep and "5,005" in rep,
+          f"快照合计 {total} 行")
 
 
 # ---------------------------------------------------------------- E 图片链接
@@ -195,7 +224,7 @@ def group_e():
 
 
 # ---------------------------------------------------------------- F 独立复算
-def group_f(pred_rows):
+def group_f(res_dir, pred_rows):
     rows = tp.load_rows()
     usable = [r for r in rows if r["lag1"] is not None and r["ma7"] is not None]
     products = sorted({r["product_id"] for r in rows})
@@ -237,8 +266,8 @@ def group_f(pred_rows):
         if abs(li - float(pr[-1]["qty"])) > 0.005 or abs(mi - round(ma7, 2)) > 0.005:
             feat_diffs.append(pid)
     worst_pred = max(diffs)
-    check("F2 全段重拟合对 2026-12-10 的预测与 CSV 的 pred_qty_raw 一致（差 < 0.002）",
-          worst_pred < 0.002, f"最大偏差 {worst_pred:.4f}")
+    check(f"F2 全段重拟合对 {target} 的预测与 CSV 的 pred_qty_raw 一致（差 < 0.001）",
+          worst_pred < 0.001, f"最大偏差 {worst_pred:.6f}")
     check("F3 CSV 里的 lag1_used/ma7_used 等于数据集最后 1 天/最后 7 天的实算值",
           not feat_diffs, "" if not feat_diffs else f"不符：{feat_diffs}")
 
@@ -275,13 +304,17 @@ def main():
     print("=" * 78)
     print("第16周 · 交付一致性总审（文件 × 文本 × 报告 × 数据库 交叉核对）")
     print("=" * 78)
-    pred_rows = read_csv(RES / "预测结果.csv")
+    db_rows = int(one("SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.feature_dataset"))
+    use_v2 = db_rows > 900 and (RES_V2 / "预测结果.csv").exists()
+    res_dir = RES_V2 if use_v2 else RES
+    print(f"口径：库内 feature_dataset {db_rows} 行 → 用 {'v2（980 行）' if use_v2 else 'v1（900 行）'} 结果目录 {res_dir.relative_to(WEEK).as_posix()}")
+    pred_rows = read_csv(res_dir / "预测结果.csv")
     group_a()
-    group_b(pred_rows, None)
-    group_c(pred_rows)
+    group_b(res_dir, pred_rows)
+    group_c(res_dir, pred_rows)
     group_d()
     group_e()
-    group_f(pred_rows)
+    group_f(res_dir, pred_rows)
     group_g()
 
     ok = sum(1 for _, o, _ in results if o)

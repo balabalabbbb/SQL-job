@@ -55,7 +55,7 @@ CREATE TABLE dbo.prediction_result (
     predict_date  date          NOT NULL,
     lag1_used     decimal(8,2)  NOT NULL CHECK (lag1_used >= 0),   -- 预测时喂进去的前一日销量
     ma7_used      decimal(8,2)  NOT NULL CHECK (ma7_used >= 0),    -- 预测时喂进去的近 7 日均值
-    pred_qty_raw  decimal(8,3)  NOT NULL,              -- 模型原始输出（可能为负，仅作记录）
+    pred_qty_raw  decimal(10,6) NOT NULL,              -- 模型原始输出（可能为负，仅作记录）；保留 6 位小数，取整必须基于该值
     pred_qty      decimal(8,2)  NOT NULL
         CONSTRAINT CK_pred_nonneg CHECK (pred_qty >= 0),   -- 截断到 0 之后的销量预测
     pred_qty_int  int           NOT NULL

@@ -113,6 +113,7 @@ def group_b(pred_rows):
     bad = []
     for r in pred_rows:
         raw = max(Decimal(0), d(r["pred_qty_raw"]))
+        raw = raw.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)   # 与 train_predict 同一舍入口径
         qty_expect = raw.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         int_expect = int(raw.to_integral_value(rounding=ROUND_CEILING))
         if d(r["pred_qty"]) != qty_expect:

@@ -16,7 +16,8 @@ week16/
 ├─ 02_脚本/
 │  ├─ train_predict.py           主脚本：读库→特征→OLS→评估→预测→补货→写回
 │  ├─ check_prediction.py        21 项库内检查（只读，输出检查结果.txt）
-│  ├─ audit_delivery.py          21 项交付一致性总审（文件×CSV×报告×库交叉核对 + 独立复算）
+│  ├─ audit_delivery.py          21 项交付一致性总审（文件×CSV×报告×库交叉核对 + 独立复算；
+│  │                             按库内 feature_dataset 行数自动选 v1（900）或 v2（980）结果口径）
 │  └─ make_figs.py               生成 9 张图（复用主脚本的读库与建模逻辑）
 ├─ 03_结果/
 │  ├─ 预测结果.csv               10 个商品的预测与补货建议（含预测所用的 lag1/ma7）
@@ -26,7 +27,11 @@ week16/
 │  ├─ 写回脚本_失败演示.sql       失败路径的写回语句
 │  ├─ 检查结果.txt               21 项 PASS / 0 FAIL
 │  ├─ 运行记录.txt               从库里查出的运行谱系、预测明细、追溯链
-│  └─ 查询_运行记录.sql          生成下表的查询（含输入数据抽样）
+│  ├─ 查询_运行记录.sql          生成下表的查询（含输入数据抽样）
+│  ├─ 截图/
+│  │  ├─ 图1_训练与次日预测.png、图2_预测结果检查_21项.png、图3_运行谱系查询.png
+│  ├─ v2/                        第四阶段统一口径（980 行数据集）的同一套结果
+│  │  ├─ 预测结果.csv、测试集评估.txt、补货建议_情景演练.csv、写回脚本.sql
 ├─ 04_文档/
 │  ├─ 实验报告.md                设计取舍、结果分析、局限与复现步骤
 │  ├─ ai_log.md                  AI 使用记录与人工核对
@@ -76,7 +81,7 @@ python "02_脚本\check_prediction.py"
 # 4. 重新出图
 python "02_脚本\make_figs.py"
 
-# 5. 交付一致性总审（21 项）
+# 5. 交付一致性总审（21 项；按库内 feature_dataset 行数自动选 v1 / v2 结果口径）
 python "02_脚本\audit_delivery.py"
 
 # 6. 查看运行记录与预测结果
@@ -96,6 +101,8 @@ sqlcmd -S localhost\SQLEXPRESS -E -d retail_ml -i "03_结果\查询_运行记录
 | 4 | 失败 | 0 | 失败留痕：`error_msg` 为"消息 547 … FK_pred_product 冲突" |
 
 追溯字段：`data_version = feature_dataset rows=900 2026-09-11~2026-12-09 sha256=1b3b2f972fc24a0a`，`script_sha = e1ef04a340325d997ef715238fa92efdce7cbfd041e1121852129debb9b40625`（与当前仓库中的 `train_predict.py` 用 `Get-FileHash` 核验一致）。
+
+> 上表与 `data_version` 是第 16 周当时的 v1 快照（900 行）。第四阶段统一口径后库内是 v2（980 行，`sha256=dfc9b1266b75d369`），同一套结果的 v2 版本在 `03_结果/v2/`。`audit_delivery.py` 会读库内行数自动选择结果目录：900 行用 `03_结果/`，980 行用 `03_结果/v2/`，两种口径下都应 21 项全 PASS。模型脚本对原始预测值统一按 **6 位小数（HALF_UP）** 量化后再做非负截断与向上取整，CSV 与库都保存 6 位小数，审计脚本用同一套 Decimal 规则复算，避免三位小数截断导致的取整边界误报。
 
 ## 注意
 

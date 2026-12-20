@@ -34,6 +34,7 @@ import sys
 import tempfile
 import time
 from datetime import date, datetime, timedelta
+from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
 from pathlib import Path
 
 # ----------------------------------------------------------------------------
@@ -50,6 +51,25 @@ FEATURE_LIST = "intercept,d_Tue,d_Wed,d_Thu,d_Fri,is_weekend,is_holiday,is_promo
 SAFETY_RULE = "安全库存 = 库存快照的 min_threshold（日均强度×6，下限 10）"
 DEFAULT_RIDGE = 1e-8
 PREDICT_AHEAD_DAYS = 1
+
+# 取整与舍入统一口径（审计脚本用同一套规则复算，避免“训练端 round + 审计端 HALF_UP”不一致）：
+#   1) 原始预测先量化到 6 位小数（HALF_UP），CSV 与库都按 6 位小数保存；
+#   2) 非负截断后，向上取整得到 pred_qty_int；
+#   3) pred_qty 由同一个 6 位小数值量化到 2 位小数（HALF_UP）。
+Q6 = Decimal("0.000001")
+Q2 = Decimal("0.01")
+
+
+def q6(v):
+    return Decimal(str(v)).quantize(Q6, rounding=ROUND_HALF_UP)
+
+
+def q2(v):
+    return Decimal(str(v)).quantize(Q2, rounding=ROUND_HALF_UP)
+
+
+def ceil_qty(v):
+    return int(max(Decimal(0), q6(v)).to_integral_value(rounding=ROUND_CEILING))
 
 BASE = Path(__file__).resolve().parents[1]        # .../stage4/week16
 OUT_DIR = BASE / "03_结果"
@@ -357,11 +377,13 @@ def main():
     results = []
     for pid in products:
         v = per_product[pid]
-        pred_int = int(math.ceil(round(v["pred_nonneg"], 6)))
+        raw6 = q6(v["pred_raw"])
+        pred_int = ceil_qty(raw6)
+        pred_qty = q2(max(Decimal(0), raw6))
         suggest = max(0, pred_int + v["safety"] - v["cur_stock"])
         results.append({
             "product_id": pid, "product_name": v["product_name"],
-            "pred_raw": v["pred_raw"], "pred_qty": round(v["pred_nonneg"], 2),
+            "pred_raw": v["pred_raw"], "pred_raw6": raw6, "pred_qty": pred_qty,
             "pred_int": pred_int, "cur_stock": v["cur_stock"], "safety": v["safety"],
             "suggest": suggest, "mae": v["mae"], "rmse": v["rmse"], "r2": v["r2"],
             "lag1_used": v["lag1_next"], "ma7_used": v["ma7_next"],
@@ -385,7 +407,7 @@ def main():
         for r in results:
             w.writerow([r["product_id"], r["product_name"], predict_date.isoformat(),
                         f'{r["lag1_used"]:.0f}', f'{r["ma7_used"]:.2f}',
-                        f'{r["pred_raw"]:.3f}', f'{r["pred_qty"]:.2f}', r["pred_int"],
+                        f'{float(r["pred_raw6"]):.6f}', f'{float(r["pred_qty"]):.2f}', r["pred_int"],
                         r["cur_stock"], r["safety"], r["suggest"],
                         f'{r["mae"]:.3f}', f'{r["rmse"]:.3f}', f'{r["r2"]:.4f}',
                         r["train_rows"], r["test_rows"]])
@@ -436,7 +458,7 @@ def main():
             pid = "P9999"     # 不存在的商品：触发外键错误，验证回滚与失败留痕
         values_final.append(
             f"(@rid, {sql_str(pid)}, '{predict_date.isoformat()}', {r['lag1_used']:.2f}, {r['ma7_used']:.2f}, "
-            f"{r['pred_raw']:.3f}, {r['pred_qty']:.2f}, "
+            f"{float(r['pred_raw6']):.6f}, {float(r['pred_qty']):.2f}, "
             f"{r['pred_int']}, {r['cur_stock']}, {r['safety']}, {r['suggest']}, "
             f"{r['mae']:.3f}, {r['rmse']:.3f}, {r['r2']:.4f})")
 
