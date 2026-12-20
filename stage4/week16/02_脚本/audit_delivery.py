@@ -205,13 +205,18 @@ def group_d():
     left = [s for s in banned if s in rep]
     check("D2 报告没有残留已纠正的错误表述", not left, "" if not left else f"仍存在：{left}")
 
-    # 报告是第 16 周的 v1 快照（900 行 = 10 商品 ×（76 训练 + 14 测试）），
-    # 用 v1 结果文件自身复算，不随当前库切换版本而漂移
-    rows_v1 = read_csv(RES / "预测结果.csv")
-    total = sum(int(r["train_rows"]) + int(r["test_rows"]) for r in rows_v1)
-    check("D3 报告口径与 v1 快照自洽：10 商品 ×（76 + 14）= 900 行",
-          len(rows_v1) == 10 and total == 900 and "900 行" in rep and "5,005" in rep,
-          f"快照合计 {total} 行")
+    # 报告是第 16 周的 v1 快照（900 行 / 5,005 件），用 v1 数据集快照自身复算，
+    # 不随当前库切到 v2 而漂移；若单独拷出本周目录而没有快照文件，退化为只核对报告内的数字
+    v1_ds = WEEK.parent / "提交物" / "预测销量代码" / "数据集" / "feature_dataset.csv"
+    if v1_ds.exists():
+        rows_ds = read_csv(v1_ds)
+        total = sum(int(r["qty"]) for r in rows_ds)
+        check("D3 报告口径与 v1 数据集快照一致：900 行 / 5,005 件",
+              len(rows_ds) == 900 and total == 5005 and "900 行" in rep and "5,005" in rep,
+              f"快照 {len(rows_ds)} 行 / {total} 件")
+    else:
+        check("D3 报告口径数字已在 D1 核对（本周目录未附带 v1 数据集快照，跳过复算）",
+              "900 行" in rep and "5,005" in rep, "无快照文件")
 
 
 # ---------------------------------------------------------------- E 图片链接
